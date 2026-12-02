@@ -266,7 +266,22 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
     BCDarcyMatIdToTypeValue[matid] = std::make_pair(type, value);
     TSFFunctionsGenerator functionGen;
     TSFFunctionsGenerator::EDarcyBCFunctionType darcy_functionType = bc["functionID"];
-    functionGen.SetDarcyBCFuncType(darcy_functionType);
+    functionGen.SetDarcyBCFuncType(darcy_functionType, value);
+    if (darcy_functionType == TSFFunctionsGenerator::EDarcyBCFunctionType::EHydrostaticPressure) {
+      // The fluid column outside the boundary is a mixture given by the external saturation.
+      if (input.find("Numerics") == input.end() || input["Numerics"].find("Gravity") == input["Numerics"].end()) DebugStop();
+      if (input.find("FluidProperties") == input.end()) DebugStop();
+      auto fluid = input["FluidProperties"];
+      if (fluid.find("WaterDensity") == fluid.end() || fluid.find("GasDensity") == fluid.end()) DebugStop();
+      const REAL rho_w = fluid["WaterDensity"];
+      const REAL rho_g = fluid["GasDensity"];
+      const REAL density = external_saturation * rho_w + (1.0 - external_saturation) * rho_g;
+      TPZManVector<REAL, 3> gravity(3, 0.0);
+      for (int i = 0; i < 3; i++) {
+        gravity[i] = input["Numerics"]["Gravity"][i];
+      }
+      functionGen.SetHydrostaticParameters(density, gravity);
+    }
     auto darcyBCfunc = functionGen.CreateDarcyBC();
     BCDarcyMatIdToFunctionId[matid] = std::make_pair(functionID, darcyBCfunc);
     TSFFunctionsGenerator::ETransportBCFunctionType transport_functionType = bc["SaturationFunctionID"];

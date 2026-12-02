@@ -5,6 +5,7 @@
 #pragma once
 
 #include "Material/TPZMatTypes.h"
+#include "pzmanvector.h"
 #include "pzreal.h"
 #include "pzvec.h"
 #include <functional>
@@ -36,6 +37,8 @@ public:
     fDarcyBCFuncType = EDarcyBCFunctionType::ENone;
     fTransportBCFuncType = ETransportBCFunctionType::ENone;
     fVal = 0.0;
+    fDensity = 0.0;
+    fGravity.Resize(3, 0.0);
   };
 
   TSFFunctionsGenerator &operator=(const TSFFunctionsGenerator &other) {
@@ -43,6 +46,8 @@ public:
     fDarcyBCFuncType = other.fDarcyBCFuncType;
     fTransportBCFuncType = other.fTransportBCFuncType;
     fVal = other.fVal;
+    fDensity = other.fDensity;
+    fGravity = other.fGravity;
     return *this;
   };
 
@@ -51,6 +56,8 @@ public:
     fDarcyBCFuncType = other.fDarcyBCFuncType;
     fTransportBCFuncType = other.fTransportBCFuncType;
     fVal = other.fVal;
+    fDensity = other.fDensity;
+    fGravity = other.fGravity;
   };
 
   ~TSFFunctionsGenerator() {}
@@ -77,6 +84,14 @@ public:
   void SetDarcyBCFuncType(EDarcyBCFunctionType funcType, REAL value = 0.0) {
     fDarcyBCFuncType = funcType;
     fVal = value;
+  }
+
+  /// @brief Sets the data used by EHydrostaticPressure: p(x) = value + rho * g . (x - xref)
+  /// @param density - density of the fluid column outside the boundary
+  /// @param gravity - gravity vector
+  void SetHydrostaticParameters(REAL density, const TPZVec<REAL> &gravity) {
+    fDensity = density;
+    fGravity = gravity;
   }
 
   /// @brief
@@ -238,13 +253,16 @@ public:
   ForcingFunctionBCType<REAL> CreateDarcyBC() {
     switch (fDarcyBCFuncType) {
     case EDarcyBCFunctionType::EHydrostaticPressure: {
+      // Hydrostatic pressure of the fluid column outside the boundary: p(x) = p0 + rho * g . (x - xref)
       REAL p0 = fVal;
-      const REAL rho = 1000.0;    // kg/m3
-      const REAL g = 9.81;        // m/s2
-      const REAL ref_level = 0.0; // m
-      return [p0, rho, g, ref_level](const TPZVec<REAL> &loc, TPZVec<REAL> &rhsVal, TPZFMatrix<REAL> &matVal) {
-        REAL z = loc[1]; // Assuming y-coordinate is vertical
-        REAL p = p0 + rho * g * (z - ref_level);
+      REAL rho = fDensity;
+      TPZManVector<REAL, 3> g = fGravity;
+      TPZManVector<REAL, 3> xref = {0.0, 0.8, 0.0}; // TODO: hardcoded reference point (top of the module), where p = p0
+      return [p0, rho, g, xref](const TPZVec<REAL> &loc, TPZVec<REAL> &rhsVal, TPZFMatrix<REAL> &matVal) {
+        REAL p = p0;
+        for (int i = 0; i < 3; i++) {
+          p += rho * g[i] * (loc[i] - xref[i]);
+        }
         rhsVal[0] = p;
       };
     } break;
@@ -308,4 +326,8 @@ private:
   ETransportBCFunctionType fTransportBCFuncType;
   /// @brief Constant value used in some functions. Depending on the context, it may represent different physical quantities.
   REAL fVal;
+  /// @brief Density of the fluid column used by EHydrostaticPressure
+  REAL fDensity;
+  /// @brief Gravity vector used by EHydrostaticPressure
+  TPZManVector<REAL, 3> fGravity;
 };

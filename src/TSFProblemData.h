@@ -60,6 +60,11 @@ public:
      */
     int fInterface_material_id = 100; // Interface material Volumetric-Volumetric
 
+    /** @brief
+     MaterialID of the interface element that will be inserted in the transport mesh
+     */
+    int fFlowrate_Interface_material_id = 200; // Interface material florrate-pressure
+
     /** @brief Flag to indicate if the mesh is read from a gmsh file */
     bool fUseGMsh = true;
 

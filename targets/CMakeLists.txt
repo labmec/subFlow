@@ -42,3 +42,5 @@ target_link_libraries(module-obstructed-sandscreen2 PRIVATE subFlow_lib)
 
 add_executable(module-obstructed-sandscreen3 module-obstructed-sandscreen3.cpp)
 target_link_libraries(module-obstructed-sandscreen3 PRIVATE subFlow_lib)
+add_executable(module-hydrostatic module-hydrostatic.cpp)
+target_link_libraries(module-hydrostatic PRIVATE subFlow_lib)
