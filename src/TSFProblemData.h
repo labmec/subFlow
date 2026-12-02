@@ -61,9 +61,14 @@ public:
     int fInterface_material_id = 100; // Interface material Volumetric-Volumetric
 
     /** @brief
-     MaterialID of the interface element that will be inserted in the transport mesh
+     MaterialID of the interface element that will be inserted on the sandscreen elements
      */
-    int fFlowrate_Interface_material_id = 200; // Interface material florrate-pressure
+    int fFlowrate_Interface_material_id = 200; // Interface material flowrate-pressure
+
+    /** @brief
+     MaterialID of the constant pressure element to apply the flowrate boundary condition on the sandscreen elements
+     */
+    int fPressure_material_id = 300; // Constant pressure material to apply flowrate BC on sandscreen elements
 
     /** @brief Flag to indicate if the mesh is read from a gmsh file */
     bool fUseGMsh = true;
@@ -84,6 +89,8 @@ public:
     TGeometry(const TGeometry &other) {
       fDomainNameAndMatId = other.fDomainNameAndMatId;
       fInterface_material_id = other.fInterface_material_id;
+      fFlowrate_Interface_material_id = other.fFlowrate_Interface_material_id;
+      fPressure_material_id = other.fPressure_material_id;
       fUseGMsh = other.fUseGMsh;
       fGmshFile = other.fGmshFile;
       fDimension = other.fDimension;
@@ -94,6 +101,8 @@ public:
       {
         fDomainNameAndMatId = other.fDomainNameAndMatId;
         fInterface_material_id = other.fInterface_material_id;
+        fFlowrate_Interface_material_id = other.fFlowrate_Interface_material_id;
+        fPressure_material_id = other.fPressure_material_id;
         fUseGMsh = other.fUseGMsh;
         fGmshFile = other.fGmshFile;
         fDimension = other.fDimension;

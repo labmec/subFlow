@@ -3,6 +3,7 @@
 //
 
 #include "TSFSFIAnalysis.h"
+#include <numeric>
 
 TSFSFIAnalysis::TSFSFIAnalysis() {
   fDarcyAnalysis = nullptr;
@@ -203,6 +204,10 @@ void TSFSFIAnalysis::RunTimeStep(std::ostream &out) {
     // Updating Darcy and Transport solutions
     fDarcySolution = fDarcyAnalysis.Solution();
     fTransportSolution = fTransportAnalysis.Solution();
+
+    // Without coupling (Darcy only or transport only) a single pass is enough, since each problem is solved up to
+    // convergence by its own Newton iterations and there is no information exchange to iterate on
+    if (fSimData->fTNumerics.fAnalysisType != 0) break;
 
     // Check convergence
     if (darcy_norm < tol && transport_norm < tol) {

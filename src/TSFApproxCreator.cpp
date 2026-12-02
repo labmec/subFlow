@@ -2,9 +2,9 @@
 #include "TPZNullMaterialCS.h"
 #include "pzcompelwithmem.h"
 
-TSFApproxCreator::TSFApproxCreator() : TPZHDivApproxCreator(), fSimData(nullptr), fTransportMesh(nullptr) {}
+TSFApproxCreator::TSFApproxCreator() : TPZHDivApproxCreator(), fSimData(nullptr), fTransportMesh(nullptr), fConstantPressureMesh(nullptr) {}
 
-TSFApproxCreator::TSFApproxCreator(TPZGeoMesh *gmesh) : TPZHDivApproxCreator(gmesh), fSimData(nullptr), fTransportMesh(nullptr) {}
+TSFApproxCreator::TSFApproxCreator(TPZGeoMesh *gmesh) : TPZHDivApproxCreator(gmesh), fSimData(nullptr), fTransportMesh(nullptr), fConstantPressureMesh(nullptr) {}
 
 TSFApproxCreator::~TSFApproxCreator() {}
 
@@ -83,6 +83,16 @@ TPZMultiphysicsCompMesh *TSFApproxCreator::CreateApproximationSpace() {
   TPZManVector<TPZCompMesh *, 7> meshvec(numDarcyMeshes);
   TPZHDivApproxCreator::CreateAtomicMeshes(meshvec, lagmultilevel); // This method increments the lagmultilevel
   AddFilterCakeElements(meshvec,lagmultilevel);
+  const int lagLevelNotCondensed = lagmultilevel - 1;
+  fConstantPressureMesh = CreateConstantPressureMesh(lagmultilevel);
+  if (fConstantPressureMesh) {
+    lagmultilevel++;
+    int64_t nmeshes = meshvec.size();
+    meshvec.Resize(nmeshes + 1);
+    meshvec[nmeshes] = fConstantPressureMesh;
+    std::ofstream out("constantpressuremesh.txt");
+    fConstantPressureMesh->Print(out);
+  }
   {
     std::ofstream out1("hdivmesh.txt");
     meshvec[0]->ComputeNodElCon();
@@ -90,13 +100,16 @@ TPZMultiphysicsCompMesh *TSFApproxCreator::CreateApproximationSpace() {
   }
   TPZMultiphysicsCompMesh *cmesh = nullptr;
   CreateMultiPhysicsMesh(meshvec, cmesh);
+  if (fConstantPressureMesh) {
+    CreateFlowrateInterfaceElements(cmesh);
+  }
   cmesh->SetName("DarcyMultiPhysicsMesh");
   {
     std::ofstream out1("multiphysicsmesh.txt");
     cmesh->ComputeNodElCon();
     cmesh->Print(out1);
   }
-  CondenseElements(cmesh, lagmultilevel - 1, true);
+  CondenseElements(cmesh, lagLevelNotCondensed, true);
 
   return cmesh;
 }
@@ -387,6 +400,11 @@ void TSFApproxCreator::CreateMultiPhysicsMesh(TPZManVector<TPZCompMesh *, 7> &me
 
   if (nstate < 1) DebugStop();
 
+  if (fConstantPressureMesh) {
+    auto *nullmatPressure = new TPZNullMaterialCS<>(fSimData->fTGeometry.fPressure_material_id, dim - 1, 1);
+    cmeshmulti->InsertMaterialObject(nullmatPressure);
+  }
+
   if (fHybridType != HybridizationType::ENone) {
     auto *nullmatWrap = new TPZNullMaterialCS<>(fHybridizationData.fWrapMatId, dim - 1, nstate);
     cmeshmulti->InsertMaterialObject(nullmatWrap);
@@ -421,4 +439,111 @@ void TSFApproxCreator::AddFilterCakeElements(TPZManVector<TPZCompMesh*,7>& meshv
   }
   cmesh->SetAllCreateFunctionsHDiv();
   cmesh->AutoBuild(fMaterialsWithMem);
+}
+
+TPZCompMesh *TSFApproxCreator::CreateConstantPressureMesh(int lagLevel) {
+  // Find the flowrate boundary condition. Only one is supported, since the mesh has a single connect
+  int flowrateMatId = -1;
+  for (const auto &bcPair : fSimData->fTBoundaryConditions.fBCDarcyMatIdToTypeValue) {
+    if (bcPair.second.first != 2) continue;
+    if (flowrateMatId != -1) DebugStop();
+    flowrateMatId = bcPair.first;
+  }
+  if (flowrateMatId == -1) return nullptr;
+
+  // Pressure geometric elements over the flowrate boundary elements, as their neighbours
+  const int pressureMatId = fSimData->fTGeometry.fPressure_material_id;
+  int64_t nel = fGeoMesh->NElements();
+  for (int64_t el = 0; el < nel; el++) {
+    TPZGeoEl *gel = fGeoMesh->Element(el);
+    if (!gel) continue;
+    if (gel->MaterialId() == pressureMatId) DebugStop(); // the pressure elements must be created only once
+    if (gel->MaterialId() != flowrateMatId) continue;
+    TPZGeoElSide gelside(gel, gel->NSides() - 1);
+    TPZGeoElBC(gelside, pressureMatId);
+  }
+
+  int dim = fGeoMesh->Dimension();
+  TPZCompMesh *cmesh = new TPZCompMesh(fGeoMesh);
+  cmesh->SetName("ConstantPressure");
+  cmesh->SetDefaultOrder(0);
+  cmesh->SetDimModel(dim - 1); // discontinuous elements only create their own connect if their dimension is the mesh dimension
+  TPZNullMaterial<STATE> *nullmat = new TPZNullMaterial<STATE>(pressureMatId, dim - 1, 1);
+  cmesh->InsertMaterialObject(nullmat);
+  cmesh->SetAllCreateFunctionsDiscontinuous();
+  fGeoMesh->ResetReference();
+  std::set<int> matids = {pressureMatId};
+  cmesh->AutoBuild(matids);
+  fGeoMesh->ResetReference();
+
+  // All the pressure elements share the connect of the first one
+  if (cmesh->NElements() == 0) DebugStop();
+  int64_t conIndex = cmesh->Element(0)->ConnectIndex(0);
+  for (int64_t el = 0; el < cmesh->NElements(); el++) {
+    TPZCompEl *cel = cmesh->Element(el);
+    if (cel->NConnects() != 1) DebugStop();
+    cel->SetConnectIndex(0, conIndex);
+  }
+  // the unused connects are freed (they remain in the connect vector without a sequence number)
+  cmesh->CleanUpUnconnectedNodes();
+  cmesh->ExpandSolution();
+
+  if (cmesh->NEquations() != 1) DebugStop();
+  // The pressure is a Lagrange multiplier of the flowrate constraint and must be numbered after the fluxes
+  cmesh->ConnectVec()[conIndex].SetLagrangeMultiplier(lagLevel);
+  fMaterialsWithoutMem.insert(pressureMatId);
+
+  return cmesh;
+}
+
+void TSFApproxCreator::CreateFlowrateInterfaceElements(TPZMultiphysicsCompMesh *cmesh) {
+  const int pressureMatId = fSimData->fTGeometry.fPressure_material_id;
+  const int interfaceMatId = fSimData->fTGeometry.fFlowrate_Interface_material_id;
+  int dim = fGeoMesh->Dimension();
+  TSFMatFlowrateInterface *matInterface = new TSFMatFlowrateInterface(interfaceMatId, dim - 1);
+  cmesh->InsertMaterialObject(matInterface);
+
+  fGeoMesh->ResetReference();
+  cmesh->LoadReferences();
+  int flowrateMatId = -1;
+  REAL flowrateBoundaryMeasure = 0.0;
+  int64_t nel = fGeoMesh->NElements();
+  for (int64_t el = 0; el < nel; el++) {
+    TPZGeoEl *pressuregel = fGeoMesh->Element(el);
+    if (!pressuregel || pressuregel->MaterialId() != pressureMatId) continue;
+    int side = pressuregel->NSides() - 1;
+    TPZGeoElSide pressureside(pressuregel, side);
+
+    // the flowrate boundary element is the neighbour of the pressure element with a type 2 boundary condition
+    TPZGeoElSide bcside;
+    for (TPZGeoElSide neigh = pressureside.Neighbour(); neigh != pressureside; neigh++) {
+      int neighMatId = neigh.Element()->MaterialId();
+      auto it = fSimData->fTBoundaryConditions.fBCDarcyMatIdToTypeValue.find(neighMatId);
+      if (it != fSimData->fTBoundaryConditions.fBCDarcyMatIdToTypeValue.end() && it->second.first == 2) {
+        bcside = neigh;
+        break;
+      }
+    }
+    if (!bcside.Element()) DebugStop();
+    flowrateMatId = bcside.Element()->MaterialId();
+    flowrateBoundaryMeasure += bcside.Element()->Volume(); // length of the boundary element (area in 3D)
+
+    TPZCompEl *bccel = bcside.Element()->Reference();
+    TPZCompEl *pressurecel = pressuregel->Reference();
+    if (!bccel || !pressurecel) DebugStop();
+    TPZCompElSide leftcelside(bccel, bcside.Side());
+    TPZCompElSide rightcelside(pressurecel, side);
+
+    TPZGeoElBC interfacegelbc(pressureside, interfaceMatId);
+    new TPZMultiphysicsInterfaceElement(*cmesh, interfacegelbc.CreatedElement(), leftcelside, rightcelside);
+  }
+  if (flowrateMatId == -1) DebugStop();
+
+  const REAL flowrate = fSimData->fTBoundaryConditions.fBCDarcyMatIdToTypeValue[flowrateMatId].second;
+  matInterface->SetFlowrate(flowrate, flowrateBoundaryMeasure);
+  std::cout << "Flowrate boundary condition: matid " << flowrateMatId << ", Q = " << flowrate << ", boundary measure = " << flowrateBoundaryMeasure << std::endl;
+}
+
+TPZCompMesh *TSFApproxCreator::GetConstantPressureMesh() {
+  return fConstantPressureMesh;
 }

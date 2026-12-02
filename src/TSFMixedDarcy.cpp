@@ -147,6 +147,8 @@ void TSFMixedDarcy::ContributeBC(const TPZVec<TPZMaterialDataT<STATE>> &datavec,
     Usol[0] *= axiFactor;
   }
 
+  TPZFNMatrix<1, REAL> Aux(1, 1, 1.);
+
   REAL v2 = bc.Val2()[0];
   REAL v1 = bc.Val1()(0, 0);
   REAL u_D = 0;
@@ -166,15 +168,12 @@ void TSFMixedDarcy::ContributeBC(const TPZVec<TPZMaterialDataT<STATE>> &datavec,
       normflux += datavec[0].normal[i] * perm * gradu(i, 0);
     }
 
-    if (bc.Type() == 0 || bc.Type() == 4) {
+    if (bc.Type() == 0 || bc.Type() == 2 || bc.Type() == 4) {
       v2 = res[0];
       u_D = res[0];
       normflux *= (-1.);
-    } else if (bc.Type() == 1 || bc.Type() == 2) {
+    } else if (bc.Type() == 1) {
       v2 = -normflux;
-      if (bc.Type() == 2) {
-        v2 = -res[0] + v2 / v1;
-      }
     } else if (bc.Type() == 5) {
       v2 = res[0];
     } else {
@@ -186,9 +185,14 @@ void TSFMixedDarcy::ContributeBC(const TPZVec<TPZMaterialDataT<STATE>> &datavec,
 
   switch (bc.Type()) {
   case 0: // Dirichlet condition
-    for (int i = 0; i < nPhiU; i++) {
-      // the contribution of the Dirichlet boundary condition appears in the flow equation
-      ef(i, 0) += -v2 * phiU(i, 0) * weight;
+    // the contribution of the Dirichlet boundary condition appears in the flow equation
+    ef.AddContribution(0, 0, phiU, 0, Aux, 0, -v2 * weight);
+    break;
+
+  case 2: // Flowrate condition: the boundary pressure is P + p_hyd, where the constant P is imposed weakly by TSFMatFlowrateInterface.
+          // Only the hydrostatic part p_hyd, given by the forcing function, is contributed here (Val2 holds the flowrate, not a pressure)
+    if (bc.HasForcingFunctionBC()) {
+      ef.AddContribution(0, 0, phiU, 0, Aux, 0, -v2 * weight);
     }
     break;
 

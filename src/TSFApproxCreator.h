@@ -6,6 +6,7 @@
 #include "TPZVTKGeoMesh.h"
 #include "TSFMixedDarcy.h"
 #include "TSFMatFilterCake.h"
+#include "TSFMatFlowrateInterface.h"
 #include "TSFProblemData.h"
 #include "TSFTransportMaterial.h"
 #include "TSFFilterCakeMemory.h"
@@ -46,10 +47,23 @@ public:
 
   void AddFilterCakeElements(TPZManVector<TPZCompMesh*,7>& meshvec, int lagmultilevel);
 
+  /// Creates the mesh holding the unknown constant pressure of the flowrate (type 2) boundary condition.
+  /// A pressure geometric element is created over each flowrate boundary element, and all of them share a single connect.
+  /// Returns nullptr if there is no flowrate boundary condition.
+  TPZCompMesh *CreateConstantPressureMesh(int lagLevel);
+
+  /// Creates the interface elements between the flowrate boundary elements (left) and the constant pressure elements (right)
+  void CreateFlowrateInterfaceElements(TPZMultiphysicsCompMesh *cmesh);
+
+  TPZCompMesh *GetConstantPressureMesh();
+
 protected:
   TSFProblemData *fSimData;
 
   TPZCompMesh *fTransportMesh;
+
+  /// Mesh with the single connect of the constant pressure of the flowrate boundary condition
+  TPZCompMesh *fConstantPressureMesh;
 
   /// Map of materials without memory
   std::set<int> fMaterialsWithMem;

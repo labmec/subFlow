@@ -266,7 +266,8 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
     BCDarcyMatIdToTypeValue[matid] = std::make_pair(type, value);
     TSFFunctionsGenerator functionGen;
     TSFFunctionsGenerator::EDarcyBCFunctionType darcy_functionType = bc["functionID"];
-    functionGen.SetDarcyBCFuncType(darcy_functionType, value);
+    // for a flowrate (type 2) condition the value is the flowrate, so the function gives only the hydrostatic part (p0 = 0)
+    functionGen.SetDarcyBCFuncType(darcy_functionType, type == 2 ? 0.0 : value);
     if (darcy_functionType == TSFFunctionsGenerator::EDarcyBCFunctionType::EHydrostaticPressure) {
       // The fluid column outside the boundary is a mixture given by the external saturation.
       if (input.find("Numerics") == input.end() || input["Numerics"].find("Gravity") == input["Numerics"].end()) DebugStop();
@@ -544,6 +545,8 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
   fTPostProcess.fVecReportingTimes = reporting_times;
 
   std::filesystem::path output_dir = std::filesystem::path(filename).stem().string() + "-output";
+  // results of a previous simulation with the same name are always removed
+  std::filesystem::remove_all(output_dir);
   std::filesystem::create_directories(output_dir);
   std::filesystem::current_path(output_dir);
 }
