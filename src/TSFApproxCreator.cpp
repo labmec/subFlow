@@ -39,6 +39,14 @@ void TSFApproxCreator::AddDarcyMaterials() {
     matDarcy->SetAxisymmetry(fSimData->fTNumerics.fIsAxisymmetric);
     REAL permeability = fSimData->fTReservoirProperties.fPorosityAndPermeability[matId].second;
     matDarcy->SetConstantPermeability(permeability);
+    auto varKIt = fSimData->fTReservoirProperties.fVariablePermeability.find(matId);
+    if (varKIt != fSimData->fTReservoirProperties.fVariablePermeability.end() && varKIt->second.fIsVariable) {
+      const TSFProblemData::TReservoirProperties::TVariablePermeability varK = varKIt->second; // captured by value
+      PermeabilityFunctionType kfunc = [varK](const TPZVec<REAL> &x) -> STATE {
+        return varK.Evaluate(x);
+      };
+      matDarcy->SetPermeabilityFunction(kfunc);
+    }
     matDarcy->SetFourSpaces(fSimData->fTNumerics.fFourApproxSpaces);
     TPZFNMatrix<3, REAL> gravity(3, 1);
     for (int i = 0; i < 3; i++) {

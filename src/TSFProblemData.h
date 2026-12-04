@@ -260,8 +260,31 @@ public:
    */
   class TReservoirProperties : public TSFSavable {
   public:
+    /**
+     * @brief Permeability varying linearly with the y coordinate between (fYBottom, fKBottom) and (fYTop, fKTop).
+     * Outside [fYBottom, fYTop] the permeability is kept constant at the nearest end value.
+     */
+    struct TVariablePermeability {
+      bool fIsVariable = false;
+      REAL fYBottom = 0.0;
+      REAL fKBottom = 0.0;
+      REAL fYTop = 1.0;
+      REAL fKTop = 0.0;
+
+      REAL Evaluate(const TPZVec<REAL> &x) const {
+        const REAL y = x[1];
+        if (y <= fYBottom) return fKBottom;
+        if (y >= fYTop) return fKTop;
+        const REAL t = (y - fYBottom) / (fYTop - fYBottom);
+        return fKBottom + t * (fKTop - fKBottom);
+      }
+    };
+
     // associates with a material id the porosity and permeability
     std::map<int, std::pair<REAL, REAL>> fPorosityAndPermeability;
+
+    // associates with a material id a linearly varying permeability (only for domains with "VariableK": true)
+    std::map<int, TVariablePermeability> fVariablePermeability;
 
     // Function that given a point (x,y,z) returns p0 (initial pressure)
     std::function<REAL(const TPZVec<REAL> &)> fP0Func;
@@ -293,6 +316,7 @@ public:
     /** @brief Copy constructor */
     TReservoirProperties(const TReservoirProperties &other) {
       fPorosityAndPermeability = other.fPorosityAndPermeability;
+      fVariablePermeability = other.fVariablePermeability;
       fP0Func = other.fP0Func;
       fSol0FileName = other.fSol0FileName;
       fS0Func = other.fS0Func;
@@ -304,6 +328,7 @@ public:
     /** @brief Copy assignment operator*/
     TReservoirProperties &operator=(const TReservoirProperties &other) {
       fPorosityAndPermeability = other.fPorosityAndPermeability;
+      fVariablePermeability = other.fVariablePermeability;
       fP0Func = other.fP0Func;
       fSol0FileName = other.fSol0FileName;
       fS0Func = other.fS0Func;

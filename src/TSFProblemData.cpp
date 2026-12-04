@@ -233,6 +233,22 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
     const REAL phi = domain["phi"];
     fTGeometry.fDomainNameAndMatId[name] = matid;
     fTReservoirProperties.fPorosityAndPermeability[matid] = std::make_pair(phi, permeability);
+
+    // Optional permeability varying linearly in y: "KBottom": [y, K], "KTop": [y, K]
+    if (domain.find("VariableK") != domain.end() && domain["VariableK"].get<bool>()) {
+      if (domain.find("KBottom") == domain.end() || domain.find("KTop") == domain.end()) DebugStop();
+      auto &kbottom = domain["KBottom"];
+      auto &ktop = domain["KTop"];
+      if (!kbottom.is_array() || kbottom.size() != 2 || !ktop.is_array() || ktop.size() != 2) DebugStop();
+      TReservoirProperties::TVariablePermeability varK;
+      varK.fIsVariable = true;
+      varK.fYBottom = kbottom[0];
+      varK.fKBottom = kbottom[1];
+      varK.fYTop = ktop[0];
+      varK.fKTop = ktop[1];
+      if (varK.fYTop <= varK.fYBottom) DebugStop();
+      fTReservoirProperties.fVariablePermeability[matid] = varK;
+    }
   }
 
   // ------------------------ Reading 3D Domain BC matids ------------------------
