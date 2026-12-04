@@ -189,6 +189,10 @@ void TSFSFIAnalysis::RunTimeStep(std::ostream &out) {
       out << "Solving Darcy Problem..." << std::endl;
       fDarcyAnalysis.RunTimeStep(out);
       TransferDarcyToTransport(); // Update transport problem with new densities and fluxes
+      {
+        std::ofstream out("AlgebraicTransport.txt");
+        fTransportAnalysis.fAlgebraicTransport.Print(out);
+      }
       if (fSimData->fTNumerics.fAnalysisType == 2) fShouldSolveDarcy = false;
     }
 

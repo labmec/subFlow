@@ -36,28 +36,69 @@ void TSFAlgebraicTransport::TCellData::SetProblemData(TSFProblemData *simData) {
   fSimData = simData;
 }
 
-// TInterfaceData Methods
-void TSFAlgebraicTransport::TInterfaceData::Print(std::ostream &out) {
+namespace {
+// Prints v[i] if it exists, otherwise a placeholder, so Print never reads out of bounds
+// Harmonic average used for the permeability at an interface between two cells
+REAL HarmonicAverage(REAL kL, REAL kR) {
+  const REAL sum = kL + kR;
+  if (sum <= 0.0) return 0.0;
+  return 2.0 * kL * kR / sum;
+}
 
-  int ninterfaces = this->fFluxSign.size();
+template <class T>
+void PrintEntry(std::ostream &out, const std::vector<T> &v, size_t i) {
+  if (i < v.size())
+    out << v[i];
+  else
+    out << "n/a";
+}
+} // namespace
+
+// TInterfaceData Methods
+void TSFAlgebraicTransport::TInterfaceData::Print(std::ostream &out) const {
+
+  const size_t ninterfaces = this->fFluxSign.size();
   out << "Material_ID: " << this->fMatid << std::endl;
-  for (int iinter = 0; iinter < ninterfaces; iinter++) {
-    out << "Left_Index: " << this->fLeftRightVolIndex[iinter].first << std::endl;
-    out << "Right_Index: " << this->fLeftRightVolIndex[iinter].second << std::endl;
-    out << "fCoefficientsFlux :";
-    for (int icoe = 0; icoe < fCoefficientsFlux.size(); icoe++) {
-      out << fCoefficientsFlux[icoe][iinter] << " ";
+  out << "Number of interfaces: " << ninterfaces << std::endl;
+  for (size_t iinter = 0; iinter < ninterfaces; iinter++) {
+    out << "Interface: " << iinter << std::endl;
+    out << "CelIndex: ";
+    PrintEntry(out, fcelindex, iinter);
+    out << std::endl;
+    if (iinter < fLeftRightVolIndex.size()) {
+      out << "Left_Index: " << this->fLeftRightVolIndex[iinter].first << std::endl;
+      out << "Right_Index: " << this->fLeftRightVolIndex[iinter].second << std::endl;
+    }
+    if (iinter < fLeftRightGelIndex.size()) {
+      out << "Left_GelIndex: " << this->fLeftRightGelIndex[iinter].first << std::endl;
+      out << "Right_GelIndex: " << this->fLeftRightGelIndex[iinter].second << std::endl;
+    }
+    out << "fCoefficientsFlux: ";
+    for (size_t icoe = 0; icoe < fCoefficientsFlux.size(); icoe++) {
+      PrintEntry(out, fCoefficientsFlux[icoe], iinter);
+      out << " ";
     }
     out << std::endl;
-    out << "IntegralFluxFunctions: " << fIntegralFluxFunctions[iinter] << std::endl;
-    out << "IntegralFlux: " << fIntegralFlux[iinter] << std::endl;
+    out << "IntegralFluxFunctions: ";
+    PrintEntry(out, fIntegralFluxFunctions, iinter);
+    out << std::endl;
+    out << "IntegralFlux: ";
+    PrintEntry(out, fIntegralFlux, iinter);
+    out << std::endl;
     out << "fFluxSign: " << fFluxSign[iinter] << std::endl;
     out << "fNormalDirection: ";
-    out << std::get<0>(fNormalFaceDirection[iinter]) << " ";
-    out << std::get<1>(fNormalFaceDirection[iinter]) << " ";
-    out << std::get<2>(fNormalFaceDirection[iinter]) << " ";
+    if (iinter < fNormalFaceDirection.size()) {
+      out << std::get<0>(fNormalFaceDirection[iinter]) << " ";
+      out << std::get<1>(fNormalFaceDirection[iinter]) << " ";
+      out << std::get<2>(fNormalFaceDirection[iinter]) << " ";
+    } else {
+      out << "n/a";
+    }
     out << std::endl;
-    out << "Area: " << fArea[iinter] << std::endl;
+    out << "Area: ";
+    PrintEntry(out, fArea, iinter);
+    out << std::endl
+        << std::endl;
   }
 }
 
@@ -173,47 +214,104 @@ void TSFAlgebraicTransport::TCellData::SetLastStateVariables() {
   }
 }
 
-void TSFAlgebraicTransport::TCellData::Print(std::ostream &out) {
-  int nels = this->fVolume.size();
-  for (int iel = 0; iel < nels; iel++) {
-    out << "EqNumber: " << this->fEqNumber[iel] << std::endl;
-    out << "Volume : " << this->fVolume[iel] << std::endl;
-    out << "MatId: " << this->fMatId[iel] << std::endl;
-    out << "GeoIndex: " << this->fGeoIndex[iel] << std::endl;
-    out << "Pressure: " << this->fPressure[iel] << std::endl;
-    out << "Saturation: " << this->fSaturation[iel] << std::endl;
-    out << "Saturation Last State: " << this->fSaturationLastState[iel] << std::endl;
-    out << "Water density: " << this->fDensityWater[iel] << std::endl;
-    out << "Water density derivative: " << this->fDdensityWaterdp[iel] << std::endl;
-    out << "Water density Last State: " << this->fDensityWaterLastState[iel] << std::endl;
-    out << "Volume Factor Water: " << this->fVolumeFactorWater[iel] << std::endl;
-    out << "Gas density: " << this->fDensityGas[iel] << std::endl;
-    out << "Gas density derivative: " << this->fDdensityGasdp[iel] << std::endl;
-    out << "Gas density Last State: " << this->fDensityGasLastState[iel] << std::endl;
-    out << "Volume Factor Gas: " << this->fVolumeFactorGas[iel] << std::endl;
-    out << "Mixed Density: " << this->fMixedDensity[iel] << std::endl;
-    out << "Lambda: " << this->fLambda[iel] << std::endl;
-    out << "Water Lambda derivative: " << this->fDlambdaWaterdsw[iel] << std::endl;
-    out << "Gas Lambda derivative: " << this->fDlambdaGasdsw[iel] << std::endl;
-    out << "Porosity: " << this->fPorosity[iel] << std::endl;
-    out << "Permeability: " << this->fKappa[iel] << std::endl;
-    out << "Water Fractional Flow: " << this->fWaterfractionalflow[iel] << std::endl;
-    out << "Water Fractional Flow Derivative: " << this->fDerivativeWfractionalflow[iel] << std::endl;
-    out << "Gas Fractional Flow: " << this->fGasfractionalflow[iel] << std::endl;
-    out << "Gas Fractional Flow Derivative: " << this->fDerivativeGfractionalflow[iel] << std::endl;
+void TSFAlgebraicTransport::TCellData::Print(std::ostream &out) const {
+  // Fluid properties, shared by all cells ([0] = water, [1] = gas)
+  out << "Water compressibility: ";
+  PrintEntry(out, fCompressibility, 0);
+  out << std::endl;
+  out << "Gas compressibility: ";
+  PrintEntry(out, fCompressibility, 1);
+  out << std::endl;
+  out << "Water viscosity: ";
+  PrintEntry(out, fViscosity, 0);
+  out << std::endl;
+  out << "Gas viscosity: ";
+  PrintEntry(out, fViscosity, 1);
+  out << std::endl;
+  out << "Reference Water density: ";
+  PrintEntry(out, fReferenceDensity, 0);
+  out << std::endl;
+  out << "Reference Gas density: ";
+  PrintEntry(out, fReferenceDensity, 1);
+  out << std::endl;
+
+  const size_t nels = this->fVolume.size();
+  out << "Number of cells: " << nels << std::endl;
+  auto line = [&out](const char *label, const std::vector<REAL> &v, size_t i) {
+    out << label << ": ";
+    PrintEntry(out, v, i);
     out << std::endl;
+  };
+  for (size_t iel = 0; iel < nels; iel++) {
+    out << "Cell: " << iel << std::endl;
+    line("EqNumber", fEqNumber, iel);
+    line("Volume", fVolume, iel);
+    line("MatId", fMatId, iel);
+    line("GeoIndex", fGeoIndex, iel);
+    line("Pressure", fPressure, iel);
+    line("Saturation", fSaturation, iel);
+    line("Saturation Last State", fSaturationLastState, iel);
+    line("Water density", fDensityWater, iel);
+    line("Water density derivative", fDdensityWaterdp, iel);
+    line("Water density Last State", fDensityWaterLastState, iel);
+    line("Volume Factor Water", fVolumeFactorWater, iel);
+    line("Volume Factor Water Last State", fVolumeFactorWaterLastState, iel);
+    line("Gas density", fDensityGas, iel);
+    line("Gas density derivative", fDdensityGasdp, iel);
+    line("Gas density Last State", fDensityGasLastState, iel);
+    line("Volume Factor Gas", fVolumeFactorGas, iel);
+    line("Volume Factor Gas Last State", fVolumeFactorGasLastState, iel);
+    line("Mixed Density", fMixedDensity, iel);
+    line("Lambda", fLambda, iel);
+    line("Water Lambda derivative", fDlambdaWaterdsw, iel);
+    line("Gas Lambda derivative", fDlambdaGasdsw, iel);
+    line("Porosity", fPorosity, iel);
+    line("Permeability", fKappa, iel);
+    line("Water Fractional Flow", fWaterfractionalflow, iel);
+    line("Water Fractional Flow Derivative", fDerivativeWfractionalflow, iel);
+    line("Gas Fractional Flow", fGasfractionalflow, iel);
+    line("Gas Fractional Flow Derivative", fDerivativeGfractionalflow, iel);
     out << "Center Cord: ";
-    for (int ic = 0; ic < fCenterCoordinate[iel].size(); ic++) {
-      out << fCenterCoordinate[iel][ic] << " ";
+    if (iel < fCenterCoordinate.size()) {
+      for (size_t ic = 0; ic < fCenterCoordinate[iel].size(); ic++) {
+        out << fCenterCoordinate[iel][ic] << " ";
+      }
     }
-    out << std::endl;
-    out << "Water compressibility: " << fCompressibility[0] << std::endl;
-    out << "Gas compressibility: " << fCompressibility[1] << std::endl;
-    out << "Water viscosity: " << fViscosity[0] << std::endl;
-    out << "Gas viscosity: " << fViscosity[1] << std::endl;
-    out << "Reference Water density: " << this->fReferenceDensity[0] << std::endl;
-    out << "Reference Gas density: " << this->fReferenceDensity[1] << std::endl;
+    out << std::endl
+        << std::endl;
   }
+}
+
+// TSFAlgebraicTransport Methods
+void TSFAlgebraicTransport::Print(std::ostream &out) const {
+  out << "=========== TSFAlgebraicTransport ===========" << std::endl;
+  out << "Number of transport volumes: " << fNVolumesTransport << std::endl;
+  out << "Number of flux coefficients: " << fNFluxCoefficients << std::endl;
+
+  out << "Boundary conditions (matid -> type, value):" << std::endl;
+  for (const auto &bc : fboundaryCMatVal) {
+    out << "  " << bc.first << " -> " << bc.second.first << ", " << bc.second.second << std::endl;
+  }
+
+  out << "Mass bookkeeping:" << std::endl;
+  out << "  Initial water mass: " << fInitialWaterMass << std::endl;
+  out << "  Water mass: " << fWaterMass << std::endl;
+  out << "  Water mass in: " << fWaterMassIn << std::endl;
+  out << "  Water mass out: " << fWaterMassOut << std::endl;
+  out << "  Initial gas mass: " << fInitialGasMass << std::endl;
+  out << "  Gas mass: " << fGasMass << std::endl;
+  out << "  Gas mass in: " << fGasMassIn << std::endl;
+  out << "  Gas mass out: " << fGasMassOut << std::endl;
+
+  out << "----------- Cells data -----------" << std::endl;
+  fCellsData.Print(out);
+
+  out << "----------- Interface data (" << fInterfaceData.size() << " materials) -----------" << std::endl;
+  for (const auto &interface : fInterfaceData) {
+    out << "Interface material key: " << interface.first << std::endl;
+    interface.second.Print(out);
+  }
+  out << "=============================================" << std::endl;
 }
 
 void TSFAlgebraicTransport::CheckMassBalance(REAL time_step, std::ostream &out) {
@@ -322,7 +420,8 @@ void TSFAlgebraicTransport::ContributeInterface(int interfaceId, int interfaceMa
 
   TPZManVector<REAL, 3> gravity = fCellsData.fSimData->fTNumerics.fGravity;
   REAL g_dot_n = n[0] * gravity[0] + n[1] * gravity[1] + n[2] * gravity[2];
-  REAL kappa = fCellsData.fKappa[lr_index.first]; // for homogeneous permeability. PLESE IMPLEMENT HETEROGENEOUS CASE
+  // Harmonic average of the left/right cell permeabilities (exact for homogeneous permeability)
+  REAL kappa = HarmonicAverage(fCellsData.fKappa[lr_index.first], fCellsData.fKappa[lr_index.second]);
   REAL kappa_dot_g_dot_n = kappa * g_dot_n;
 
   beta = 0.0;
@@ -382,7 +481,8 @@ void TSFAlgebraicTransport::ContributeInterfaceResidual(int interfaceId, int int
 
   TPZManVector<REAL, 3> gravity = fCellsData.fSimData->fTNumerics.fGravity;
   REAL g_dot_n = n[0] * gravity[0] + n[1] * gravity[1] + n[2] * gravity[2];
-  REAL kappa = fCellsData.fKappa[lr_index.first]; // for homogeneous permeability. PLESE IMPLEMENT HETEROGENEOUS CASE
+  // Harmonic average of the left/right cell permeabilities (exact for homogeneous permeability)
+  REAL kappa = HarmonicAverage(fCellsData.fKappa[lr_index.first], fCellsData.fKappa[lr_index.second]);
   REAL kappa_dot_g_dot_n = kappa * g_dot_n;
 
   beta = 0.0;

@@ -42,7 +42,7 @@ public:
     TInterfaceData(const TInterfaceData &copy) = default;
     TInterfaceData &operator=(const TInterfaceData &copy) = default;
 
-    void Print(std::ostream &out);
+    void Print(std::ostream &out = std::cout) const;
   };
 
   struct TCellData {
@@ -135,7 +135,7 @@ public:
     void SetLastStateVolumeFactor();
     void SetLastStateVariables();
     void SetProblemData(TSFProblemData *simdata);
-    void Print(std::ostream &out);
+    void Print(std::ostream &out = std::cout) const;
   };
 
   std::map<int, std::pair<int, REAL>> fboundaryCMatVal;
@@ -168,6 +168,9 @@ public:
 
   /// Default desconstructor
   ~TSFAlgebraicTransport();
+
+  /// Print the data structure (cells, interfaces, boundary data and mass balance)
+  void Print(std::ostream &out = std::cout) const;
 
   /// Check Mass Balance
   void CheckMassBalance(REAL time_step, std::ostream &out = std::cout);
