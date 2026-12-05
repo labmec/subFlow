@@ -172,8 +172,15 @@ public:
   /// Print the data structure (cells, interfaces, boundary data and mass balance)
   void Print(std::ostream &out = std::cout) const;
 
-  /// Check Mass Balance
-  void CheckMassBalance(REAL time_step, std::ostream &out = std::cout);
+  /// Compute the mass bookkeeping at the end of a time step:
+  /// - fWaterMass / fGasMass: mass of each phase currently stored in the cells
+  /// - fWaterMassIn / fGasMassIn and fWaterMassOut / fGasMassOut: mass that crossed the boundaries, accumulated since t = 0
+  /// Must be called exactly once per (converged) time step, since the in/out quantities are accumulated
+  /// @param dt size of the time step that has just been completed
+  void ComputeMassBalance(REAL dt);
+
+  /// Print the mass balance statement (expects ComputeMassBalance to have been called for the current time step)
+  void CheckMassBalance(REAL time, std::ostream &out = std::cout);
 
   /// Update the integrated fluxes at the interfaces for a given material id
   void UpdateInterfacesIntegratedFlux(int matid);

@@ -64,7 +64,7 @@
         "AnalysisType": 2, //0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 1.0e-1,
-        "NSteps": 5500,
+        "NSteps": 5, // 5500
         "Gravity": [
             0.0,
             -9.81,

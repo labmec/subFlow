@@ -158,7 +158,8 @@ void TSFSFIAnalysis::Run(std::ostream &out) {
       RegisterPostProcess(fSimData->fTPostProcess.fProblemType, time, tstep);
       nextPostProcessTime = postProcessTimes[++pos];
     }
-    // Check Mass Balance
+    // Mass balance: update the bookkeeping for the step that has just finished, then print the statement
+    fTransportAnalysis.fAlgebraicTransport.ComputeMassBalance(dt);
     fTransportAnalysis.fAlgebraicTransport.CheckMassBalance(time, out);
 
     if (saveSolutionFreq > 0 && (tstep % saveSolutionFreq == 0)) {

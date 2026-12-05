@@ -5,27 +5,44 @@
 //
 
 #include "TSFAlgebraicTransport.h"
+#include <algorithm>
 
 /// Default constructor
 TSFAlgebraicTransport::TSFAlgebraicTransport() {}
 
 /// Copy constructor
 TSFAlgebraicTransport::TSFAlgebraicTransport(const TSFAlgebraicTransport &other) {
+  fboundaryCMatVal = other.fboundaryCMatVal;
   fNFluxCoefficients = other.fNFluxCoefficients;
+  fWaterMassOut = other.fWaterMassOut;
+  fWaterMassIn = other.fWaterMassIn;
+  fWaterMass = other.fWaterMass;
+  fGasMassOut = other.fGasMassOut;
+  fGasMassIn = other.fGasMassIn;
+  fGasMass = other.fGasMass;
+  fInitialWaterMass = other.fInitialWaterMass;
+  fInitialGasMass = other.fInitialGasMass;
   fNVolumesTransport = other.fNVolumesTransport;
   fCellsData = other.fCellsData;
   fInterfaceData = other.fInterfaceData;
-  fNFluxCoefficients = other.fNFluxCoefficients;
-  fboundaryCMatVal = other.fboundaryCMatVal;
 }
 
 /// Assignment operator
 const TSFAlgebraicTransport &TSFAlgebraicTransport::operator=(const TSFAlgebraicTransport &other) {
+  if (this == &other) return *this;
+  fboundaryCMatVal = other.fboundaryCMatVal;
   fNFluxCoefficients = other.fNFluxCoefficients;
+  fWaterMassOut = other.fWaterMassOut;
+  fWaterMassIn = other.fWaterMassIn;
+  fWaterMass = other.fWaterMass;
+  fGasMassOut = other.fGasMassOut;
+  fGasMassIn = other.fGasMassIn;
+  fGasMass = other.fGasMass;
+  fInitialWaterMass = other.fInitialWaterMass;
+  fInitialGasMass = other.fInitialGasMass;
   fNVolumesTransport = other.fNVolumesTransport;
   fCellsData = other.fCellsData;
   fInterfaceData = other.fInterfaceData;
-  fboundaryCMatVal = other.fboundaryCMatVal;
   return *this;
 }
 
@@ -314,18 +331,85 @@ void TSFAlgebraicTransport::Print(std::ostream &out) const {
   out << "=============================================" << std::endl;
 }
 
-void TSFAlgebraicTransport::CheckMassBalance(REAL time_step, std::ostream &out) {
-  out << "Mass Balance Check:" << std::endl;
-  out << "Total Water Inflow: " << fWaterMassIn << std::endl;
-  out << "Total Water Outflow: " << fWaterMassOut << std::endl;
-  out << "Internal Water Mass: " << fWaterMass << std::endl;
-  out << "Total Gas Inflow: " << fGasMassIn << std::endl;
-  out << "Total Gas Outflow: " << fGasMassOut << std::endl;
-  out << "Internal Gas Mass: " << fGasMass << std::endl;
-  REAL water_mass_error = fInitialWaterMass + fWaterMassIn - fWaterMassOut - fWaterMass;
-  out << "Water Mass Balance Error: " << water_mass_error << std::endl;
-  REAL gas_mass_error = fInitialGasMass + fGasMassIn - fGasMassOut - fGasMass;
-  out << "Gas Mass Balance Error: " << gas_mass_error << std::endl;
+void TSFAlgebraicTransport::ComputeMassBalance(REAL dt) {
+  // 1) Mass of each phase currently stored in the cells: phi * V * S * rho
+  fWaterMass = 0.0;
+  fGasMass = 0.0;
+  const int64_t ncells = fCellsData.fVolume.size();
+  for (int64_t icell = 0; icell < ncells; icell++) {
+    const REAL phi = fCellsData.fPorosity[icell];
+    const REAL V = fCellsData.fVolume[icell];
+    const REAL Sw = fCellsData.fSaturation[icell];
+    const REAL Sg = 1.0 - Sw;
+    fWaterMass += phi * V * Sw * fCellsData.fDensityWater[icell];
+    fGasMass += phi * V * Sg * fCellsData.fDensityGas[icell];
+  }
+
+  // 2) Mass that crossed the boundaries during this time step.
+  // The integrated flux F is a volumetric flux at reference conditions (the volume factors are embedded in the
+  // mobilities), positive when leaving the domain. The mass flux of each phase is therefore rho_ref * f_phase * F.
+  // The inlet/outlet logic mirrors ContributeBC, so that the bookkeeping matches what the transport problem solved.
+  const REAL rhowRef = fCellsData.fReferenceDensity[0];
+  const REAL rhogRef = fCellsData.fReferenceDensity[1];
+  const REAL zerotol = 1.e-10;
+  const int krmodel = fCellsData.fSimData->fTPetroPhysics.fKrModel;
+  auto fwfunc = fCellsData.fSimData->fTPetroPhysics.fFw[krmodel];
+  auto fgfunc = fCellsData.fSimData->fTPetroPhysics.fFg[krmodel];
+
+  for (const auto &bc : fboundaryCMatVal) {
+    const int bcMatId = bc.first;
+    const int type = bc.second.first;
+    REAL s_inlet = bc.second.second; // external saturation
+    auto interfaceIt = fInterfaceData.find(bcMatId);
+    if (interfaceIt == fInterfaceData.end()) continue;
+    const TInterfaceData &bcData = interfaceIt->second;
+    const int64_t nbcs = bcData.fIntegralFlux.size();
+    for (int64_t ibc = 0; ibc < nbcs; ibc++) {
+      const REAL fluxint = bcData.fIntegralFlux[ibc];
+      const bool noflux = (fabs(fluxint) < zerotol && type == 1);
+      if (noflux) continue;
+      const int64_t left_index = bcData.fLeftRightVolIndex[ibc].first; // for BCs, only left index is used
+      if (fluxint < 0.0) { // inlet
+        REAL bw = fCellsData.fVolumeFactorWater[left_index];
+        REAL bg = fCellsData.fVolumeFactorGas[left_index];
+        const REAL fw_inlet = std::get<0>(fwfunc(s_inlet, bw, bg));
+        const REAL fg_inlet = std::get<0>(fgfunc(s_inlet, bw, bg));
+        fWaterMassIn += -rhowRef * fw_inlet * fluxint * dt;
+        fGasMassIn += -rhogRef * fg_inlet * fluxint * dt;
+      } else { // outlet
+        const REAL fw_L = fCellsData.fWaterfractionalflow[left_index];
+        const REAL fg_L = fCellsData.fGasfractionalflow[left_index];
+        fWaterMassOut += rhowRef * fw_L * fluxint * dt;
+        fGasMassOut += rhogRef * fg_L * fluxint * dt;
+      }
+    }
+  }
+}
+
+void TSFAlgebraicTransport::CheckMassBalance(REAL time, std::ostream &out) {
+  // error = initial + in - out - current; relative to the largest quantity involved
+  auto relative = [](REAL error, REAL initial, REAL in, REAL current) {
+    const REAL scale = std::max(std::max(fabs(initial), fabs(in)), fabs(current));
+    return scale > 0.0 ? error / scale : 0.0;
+  };
+  const REAL water_mass_error = fInitialWaterMass + fWaterMassIn - fWaterMassOut - fWaterMass;
+  const REAL gas_mass_error = fInitialGasMass + fGasMassIn - fGasMassOut - fGasMass;
+
+  out << "-------------------- Mass Balance at time " << time << " --------------------" << std::endl;
+  out << "Water:" << std::endl;
+  out << "  Initial mass:           " << fInitialWaterMass << std::endl;
+  out << "  Accumulated mass in:    " << fWaterMassIn << std::endl;
+  out << "  Accumulated mass out:   " << fWaterMassOut << std::endl;
+  out << "  Current mass in domain: " << fWaterMass << std::endl;
+  out << "  Balance error (initial + in - out - current): " << water_mass_error
+      << " (relative: " << relative(water_mass_error, fInitialWaterMass, fWaterMassIn, fWaterMass) << ")" << std::endl;
+  out << "Gas:" << std::endl;
+  out << "  Initial mass:           " << fInitialGasMass << std::endl;
+  out << "  Accumulated mass in:    " << fGasMassIn << std::endl;
+  out << "  Accumulated mass out:   " << fGasMassOut << std::endl;
+  out << "  Current mass in domain: " << fGasMass << std::endl;
+  out << "  Balance error (initial + in - out - current): " << gas_mass_error
+      << " (relative: " << relative(gas_mass_error, fInitialGasMass, fGasMassIn, fGasMass) << ")" << std::endl;
 }
 
 void TSFAlgebraicTransport::UpdateInterfacesIntegratedFlux(int matid) {
