@@ -32,7 +32,7 @@ int main(int argc, char *const argv[]) {
 
 // Initialize logger
 #ifdef PZ_LOG
-  TPZLogger::InitializePZLOG();
+  TPZLogger::InitializePZLOG(std::string(INPUTDIR) + "/subFlow-log.cfg");
 #endif
 
   // Initial geometric mesh
