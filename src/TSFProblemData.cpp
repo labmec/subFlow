@@ -527,6 +527,9 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
     if (postprocess.find("VTKResolution") != postprocess.end()) {
       fTPostProcess.fvtkResolution = postprocess["VTKResolution"];
     }
+    if (postprocess.find("PrintDebugFiles") != postprocess.end()) {
+      fTPostProcess.fPrintDebugFiles = postprocess["PrintDebugFiles"].get<bool>();
+    }
   }
   TPZStack<std::string, 10> scalnames, vecnames, scalnamesTransport;
   vecnames.Push("Flux");

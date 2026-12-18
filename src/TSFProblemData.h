@@ -816,6 +816,11 @@ public:
     int fvtkResolution;
 
     /**
+     * @brief Write the debugging dumps (mesh prints, AlgebraicTransport.txt) while building and solving
+     */
+    bool fPrintDebugFiles = true;
+
+    /**
      * @brief Default constructor
      */
     TPostProcess() {
@@ -834,6 +839,7 @@ public:
       fProblemType = 0;
       fNThreads = 0;
       fvtkResolution = 0;
+      fPrintDebugFiles = true;
     }
     /**
      * @brief Destructor
@@ -858,6 +864,7 @@ public:
       fProblemType = other.fProblemType;
       fNThreads = other.fNThreads;
       fvtkResolution = other.fvtkResolution;
+      fPrintDebugFiles = other.fPrintDebugFiles;
     }
     /**
      * @brief Copy assignment operator
@@ -881,6 +888,7 @@ public:
       fProblemType = other.fProblemType;
       fNThreads = other.fNThreads;
       fvtkResolution = other.fvtkResolution;
+      fPrintDebugFiles = other.fPrintDebugFiles;
 
       return *this;
     }

@@ -98,10 +98,12 @@ TPZMultiphysicsCompMesh *TSFApproxCreator::CreateApproximationSpace() {
     int64_t nmeshes = meshvec.size();
     meshvec.Resize(nmeshes + 1);
     meshvec[nmeshes] = fConstantPressureMesh;
-    std::ofstream out("constantpressuremesh.txt");
-    fConstantPressureMesh->Print(out);
+    if (fSimData->fTPostProcess.fPrintDebugFiles) {
+      std::ofstream out("constantpressuremesh.txt");
+      fConstantPressureMesh->Print(out);
+    }
   }
-  {
+  if (fSimData->fTPostProcess.fPrintDebugFiles) {
     std::ofstream out1("hdivmesh.txt");
     meshvec[0]->ComputeNodElCon();
     meshvec[0]->Print(out1);
@@ -112,7 +114,7 @@ TPZMultiphysicsCompMesh *TSFApproxCreator::CreateApproximationSpace() {
     CreateFlowrateInterfaceElements(cmesh);
   }
   cmesh->SetName("DarcyMultiPhysicsMesh");
-  {
+  if (fSimData->fTPostProcess.fPrintDebugFiles) {
     std::ofstream out1("multiphysicsmesh.txt");
     cmesh->ComputeNodElCon();
     cmesh->Print(out1);
