@@ -8,9 +8,12 @@
             "matid": 1,
             "K": 1.97e-12, //[m^2] ~ 2000 mD
             "phi": 0.3,
-			"VariableK": true,
-			"KBottom" : [0.0,1.97e-12], // "y value, K"
-			"KTop" : [1.0, 1.97e-11] // "y value K"
+            "VariableK": true,
+            "KInterpolation": { // ln K interpolated linearly between NPoints points equally spaced in YRange
+                "NPoints": 2,
+                "YRange": [0.0, 1.0],
+                "K": [1.97e-12, 1.97e-11]
+            }
         }
     ],
     "Boundary": [
@@ -109,18 +112,21 @@
         }
     },
     "PermeabilityAdjustment": {
-        // The reference saturation is computed with KBottom/KTop of the "Domains" block;
-        // the adjustment starts from the initial guess below (default: the domain's constant "K").
-        "InitialKBottom": 1.97e-12,
-        "InitialKTop": 1.97e-12,
-        "FixedCoefficients": ["KBottom"], // kept at InitialKBottom; only KTop is adjusted
+        // The reference saturation is computed with the permeability of the "Domains" block; the adjusted
+        // permeability interpolates ln K between NPoints points equally spaced in YRange.
+        "NPoints": 2,
+        "YRange": [0.0, 1.0], // default: the range of the reference function
+        "InitialK": [1.97e-12, 1.97e-12], // one value per point, or a single value (default: the domain's "K")
+        "FixedPoints": ["bottom"], // indices from 0, or "bottom"/"top": kept at InitialK
         "MaxIterations": 20,
         "GradientTolerance": 1.0e-8, // on ||dE/d ln K||
         "ErrorTolerance": 1.0e-14, // E = sum V_i (S_i - Sref_i)^2 / sum V_i
         "FDPerturbation": 1.0e-2, // forward-difference step in ln K
         "MaxLogStep": 1.0, // max change of ln K per update
         "MaxLineSearch": 6,
-        "EigenCutoff": 1.0e-3 // directions with eigenvalue(J^T J) < cutoff * max are not updated
+        "EigenCutoff": 1.0e-3, // directions with eigenvalue(J^T J) < cutoff * max are not updated
+        "StagnationTolerance": 1.0e-3, // stop when E decreases by less than this fraction ...
+        "StagnationIterations": 2 // ... in this many consecutive updates
     },
     "PostProcess": {
         "PostProcessFrequency": 1,

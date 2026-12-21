@@ -11,10 +11,13 @@
 #include "json.hpp"
 #include "pzmanvector.h"
 #include "pzstack.h"
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <map>
 #include <stdio.h>
 #include <tuple>
+#include <vector>
 
 /// Object that stores all data required to set up a reservoir problem
 class TSFProblemData : public TSFSavable {
@@ -261,29 +264,57 @@ public:
   class TReservoirProperties : public TSFSavable {
   public:
     /**
-     * @brief Permeability varying linearly with the y coordinate between (fYBottom, fKBottom) and (fYTop, fKTop).
-     * Outside [fYBottom, fYTop] the permeability is kept constant at the nearest end value.
+     * @brief Permeability varying with the y coordinate, given at n interpolation points (fY[i], ln K_i).
+     *
+     * Between two consecutive points ln K is interpolated linearly (fInterpolateLogK = true, the default), so the
+     * permeability varies geometrically and always stays positive. With fInterpolateLogK = false K itself is
+     * interpolated linearly (the behaviour of the legacy "KBottom"/"KTop" input).
+     * Outside [fY.front(), fY.back()] the permeability is kept constant at the nearest end value.
      */
     struct TVariablePermeability {
       bool fIsVariable = false;
-      REAL fYBottom = 0.0;
-      REAL fKBottom = 0.0;
-      REAL fYTop = 1.0;
-      REAL fKTop = 0.0;
+      bool fInterpolateLogK = true;
+      std::vector<REAL> fY;    // interpolation abscissas (y coordinate), strictly increasing
+      std::vector<REAL> fLogK; // natural logarithm of the permeability at fY
+
+      int NPoints() const { return static_cast<int>(fY.size()); }
+
+      /// n points equally spaced in [ymin, ymax] with the given ln K values (n = logK.size())
+      void SetEquallySpaced(REAL ymin, REAL ymax, const std::vector<REAL> &logK) {
+        const int n = static_cast<int>(logK.size());
+        if (n < 1 || (n > 1 && ymax <= ymin)) DebugStop();
+        fY.resize(n);
+        for (int i = 0; i < n; i++) fY[i] = n == 1 ? ymin : ymin + (ymax - ymin) * REAL(i) / REAL(n - 1);
+        fLogK = logK;
+      }
+
+      /// Two points with K interpolated linearly (legacy "KBottom": [y, K], "KTop": [y, K])
+      void SetLinear(REAL ybottom, REAL kbottom, REAL ytop, REAL ktop) {
+        if (ytop <= ybottom || kbottom <= 0.0 || ktop <= 0.0) DebugStop();
+        fY = {ybottom, ytop};
+        fLogK = {std::log(kbottom), std::log(ktop)};
+        fInterpolateLogK = false;
+      }
 
       REAL Evaluate(const TPZVec<REAL> &x) const {
+        const int n = NPoints();
+        if (n == 0 || static_cast<int>(fLogK.size()) != n) DebugStop();
         const REAL y = x[1];
-        if (y <= fYBottom) return fKBottom;
-        if (y >= fYTop) return fKTop;
-        const REAL t = (y - fYBottom) / (fYTop - fYBottom);
-        return fKBottom + t * (fKTop - fKBottom);
+        if (n == 1 || y <= fY.front()) return std::exp(fLogK.front());
+        if (y >= fY.back()) return std::exp(fLogK.back());
+        // first point strictly above y: y lies in [fY[i-1], fY[i])
+        const int i = static_cast<int>(std::upper_bound(fY.begin(), fY.end(), y) - fY.begin());
+        const REAL t = (y - fY[i - 1]) / (fY[i] - fY[i - 1]);
+        if (fInterpolateLogK) return std::exp(fLogK[i - 1] + t * (fLogK[i] - fLogK[i - 1]));
+        const REAL k0 = std::exp(fLogK[i - 1]), k1 = std::exp(fLogK[i]);
+        return k0 + t * (k1 - k0);
       }
     };
 
     // associates with a material id the porosity and permeability
     std::map<int, std::pair<REAL, REAL>> fPorosityAndPermeability;
 
-    // associates with a material id a linearly varying permeability (only for domains with "VariableK": true)
+    // associates with a material id a y-dependent permeability (only for domains with "VariableK": true)
     std::map<int, TVariablePermeability> fVariablePermeability;
 
     // Function that given a point (x,y,z) returns p0 (initial pressure)
