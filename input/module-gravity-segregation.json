@@ -53,11 +53,7 @@
         "FluxOrder": 1,
         "DeltaT": 10.0,
         "NSteps": 3000,
-        "Gravity": [
-            0.0,
-            -9.81,
-            0.0
-        ],
+        "Gravity": [0.0, -9.81, 0.0],
         "IsAxisymmetric": true,
         "IsLinearTrace": false,
         "FourApproxSpaces": true,
@@ -89,7 +85,7 @@
     "ReservoirProperties": {
         "s0": {
             "functionType": 1, //constant saturation at t=0
-            "value": 0.8 //water saturation at t=0. 
+            "value": 0.8 //water saturation at t=0.
         },
         "p0": {
             "functionType": 0, //constant pressure at t=0
@@ -100,6 +96,7 @@
         "PostProcessFrequency": 10,
         "NThreads": 8,
         "VTKResolution": 0,
-        "SaveSolutionFrequency": 180 //every 30 minutes of simulation time
+        "SaveSolutionFrequency": 180, //every 30 minutes of simulation time
+        "PrintDebugFiles": true // mesh and AlgebraicTransport.txt debug dumps
     }
 }

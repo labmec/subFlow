@@ -71,11 +71,7 @@
         "FluxOrder": 1,
         "DeltaT": 1.0,
         "NSteps": 1,
-        "Gravity": [
-            0.0,
-            0.0,
-            0.0
-        ],
+        "Gravity": [0.0, 0.0, 0.0],
         "IsAxisymmetric": false,
         "IsLinearTrace": false,
         "FourApproxSpaces": true,
@@ -108,11 +104,17 @@
         "s0": {
             "functionType": 0,
             "value": 0.0 //This variable plays different roles according to the functionType
+        },
+        "p0": {
+            "functionType": 1, //constant pressure at t=0
+            "value": 0.0
         }
     },
     "PostProcess": {
         "PostProcessFrequency": 1,
         "NThreads": 0,
-        "VTKResolution": 0
+        "VTKResolution": 0,
+        "SaveSolutionFrequency": 0, // 0: no intermediate solution files
+        "PrintDebugFiles": true // mesh and AlgebraicTransport.txt debug dumps
     }
 }

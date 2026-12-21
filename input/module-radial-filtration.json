@@ -53,11 +53,7 @@
         "FluxOrder": 1,
         "DeltaT": 0.02,
         "NSteps": 20000,
-        "Gravity": [
-            0.0,
-            -9.81,
-            0.0
-        ],
+        "Gravity": [0.0, -9.81, 0.0],
         "IsAxisymmetric": true,
         "IsLinearTrace": false,
         "FourApproxSpaces": true,
@@ -98,6 +94,7 @@
         "PostProcessFrequency": 10,
         "NThreads": 8,
         "VTKResolution": 0,
-        "SaveSolutionFrequency": 250 //every 30 minutes of simulation time
+        "SaveSolutionFrequency": 250, //every 30 minutes of simulation time
+        "PrintDebugFiles": true // mesh and AlgebraicTransport.txt debug dumps
     }
 }

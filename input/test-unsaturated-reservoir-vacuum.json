@@ -53,11 +53,7 @@
         "FluxOrder": 1,
         "DeltaT": 0.01,
         "NSteps": 400,
-        "Gravity": [
-            0.0,
-            0.0,
-            0.0
-        ],
+        "Gravity": [0.0, 0.0, 0.0],
         "IsAxisymmetric": false,
         "IsLinearTrace": false,
         "FourApproxSpaces": true,
@@ -99,6 +95,8 @@
     "PostProcess": {
         "PostProcessFrequency": 1,
         "NThreads": 0,
-        "VTKResolution": 0
+        "VTKResolution": 0,
+        "SaveSolutionFrequency": 0, // 0: no intermediate solution files
+        "PrintDebugFiles": true // mesh and AlgebraicTransport.txt debug dumps
     }
 }
