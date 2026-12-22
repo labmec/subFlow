@@ -135,7 +135,7 @@ void TSFDarcyAnalysis::Assemble() {
   TPZLinearAnalysis::Assemble();
 
   auto total_time_ass = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start_time_ass).count() / 1000.;
-  std::cout << "---------Time to assemble: " << total_time_ass << " seconds" << std::endl;
+//  std::cout << "---------Time to assemble: " << total_time_ass << " seconds" << std::endl;
 }
 
 void TSFDarcyAnalysis::Solve() {
@@ -144,7 +144,7 @@ void TSFDarcyAnalysis::Solve() {
   TPZLinearAnalysis::Solve();
 
   auto total_time_solve = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start_time_solve).count() / 1000.;
-  std::cout << "---------Time to solve: " << total_time_solve << " seconds" << std::endl;
+//  std::cout << "---------Time to solve: " << total_time_solve << " seconds" << std::endl;
 }
 
 void TSFDarcyAnalysis::FillNeumannBCMatids(std::set<int> &neumannMatids) {
