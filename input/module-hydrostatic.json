@@ -7,13 +7,7 @@
             "name": "dom",
             "matid": 1,
             "K": 1.97e-12, //[m^2] ~ 2000 mD
-            "phi": 0.3,
-            "VariableK": true,
-            "KInterpolation": { // ln K interpolated linearly between NPoints points equally spaced in YRange
-                "NPoints": 2,
-                "YRange": [0.0, 1.0],
-                "K": [1.97e-12, 1.97e-11]
-            }
+            "phi": 0.3
         }
     ],
     "Boundary": [
@@ -105,6 +99,11 @@
         "p0": {
             "functionType": 1, //constant pressure at t=0
             "value": 0.0
+        },
+        "VariablePermeability": { // ln K interpolated linearly between NPoints points equally spaced in YRange
+            "NPoints": 2,
+            "YRange": [0.0, 1.0],
+            "K": [1.97e-12, 1.97e-11]
         }
     },
     "PostProcess": {

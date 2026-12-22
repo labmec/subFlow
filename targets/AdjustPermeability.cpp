@@ -2,12 +2,12 @@
 //
 // Recovers a permeability function K(y) from a reference saturation field.
 //
-// The permeability of every domain with "VariableK": true is parameterised by n interpolation points
-// y_1 < ... < y_n (equally spaced in "YRange"), and ln K is interpolated linearly between them
+// The reservoir has a single permeability function, shared by all domains, parameterised by n interpolation
+// points y_1 < ... < y_n (equally spaced in "YRange"); ln K is interpolated linearly between them
 // (TSFProblemData::TReservoirProperties::TVariablePermeability). The unknowns are theta_i = ln K(y_i).
 //
-//  1. Run the configuration of the .json input with the permeability given in the "Domains" block
-//     ("KInterpolation" or the legacy "KBottom"/"KTop") and keep the final saturation as reference.
+//  1. Run the configuration of the .json input with the permeability given in
+//     "ReservoirProperties": {"VariablePermeability": ...} and keep the final saturation as reference.
 //  2. Starting again from the uniform initial saturation, run the simulation with the initial guess
 //     ("InitialK" of the "PermeabilityAdjustment" block, interpolated with "NPoints" points).
 //  3. Error norm: E = sum_i V_i (S_i - Sref_i)^2 / sum_i V_i  (volume weighted, normalised by the total volume).
@@ -38,7 +38,6 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -49,22 +48,21 @@ namespace {
 
 using TVarK = TSFProblemData::TReservoirProperties::TVariablePermeability;
 
-/// One unknown: ln K at interpolation point fPoint of the variable-permeability domain fMatId
+/// One unknown: ln K at interpolation point fPoint of the reservoir permeability function
 struct TCoefficient {
-  int fMatId;
   int fPoint;
   REAL fY;
   std::string Name() const {
     std::ostringstream str;
-    str << "matid " << fMatId << " point " << fPoint << " (y=" << fY << ")";
+    str << "point " << fPoint << " (y=" << fY << ")";
     return str.str();
   }
 };
 
 /// Settings of the adjustment, from the "PermeabilityAdjustment" block of the input file
 struct TAdjustSettings {
-  int fNPoints = 2;                 // interpolation points of the adjusted ln K(y), per variable domain
-  std::map<int, std::pair<REAL, REAL>> fYRange; // per matid; default: range of the reference function
+  int fNPoints = 2;                 // interpolation points of the adjusted ln K(y)
+  REAL fYMin = 0.0, fYMax = 1.0;    // their range; default: range of the reference function
   std::vector<REAL> fInitialK;      // initial guess, one value per coefficient
   std::vector<bool> fFixed;         // coefficients kept at their initial value
   int fMaxIterations = 20;
@@ -94,42 +92,38 @@ TPZGeoMesh *ReadMeshFromGmsh(TSFProblemData &simData) {
   return gmesh;
 }
 
-/// Read the "PermeabilityAdjustment" block and build the list of unknowns (NPoints per variable domain)
+/// Read the "PermeabilityAdjustment" block and build the list of unknowns (one per interpolation point)
 TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &simData, std::vector<TCoefficient> &coefs) {
   TAdjustSettings settings;
   std::ifstream file(std::string(INPUTDIR) + "/" + filename);
   json input = json::parse(file, nullptr, true, true);
   json adj = input.contains("PermeabilityAdjustment") ? input["PermeabilityAdjustment"] : json::object();
 
-  auto &varKMap = simData.fTReservoirProperties.fVariablePermeability;
-  int refPoints = 0;
-  for (auto &it : varKMap)
-    if (it.second.fIsVariable) refPoints = std::max(refPoints, it.second.NPoints());
-  settings.fNPoints = adj.contains("NPoints") ? adj["NPoints"].get<int>() : refPoints;
+  const TVarK &ref = simData.fTReservoirProperties.fVariablePermeability;
+  settings.fNPoints = adj.contains("NPoints") ? adj["NPoints"].get<int>() : ref.NPoints();
   if (settings.fNPoints < 1) DebugStop();
   const int n = settings.fNPoints;
+  settings.fYMin = ref.fY.front();
+  settings.fYMax = ref.fY.back();
+  if (adj.contains("YRange")) {
+    settings.fYMin = adj["YRange"][0];
+    settings.fYMax = adj["YRange"][1];
+  }
+  if (n > 1 && settings.fYMax <= settings.fYMin) DebugStop();
 
   coefs.clear();
-  for (auto &it : varKMap) {
-    if (!it.second.fIsVariable) continue;
-    REAL ymin = it.second.fY.front(), ymax = it.second.fY.back();
-    if (adj.contains("YRange")) {
-      ymin = adj["YRange"][0];
-      ymax = adj["YRange"][1];
-    }
-    if (n > 1 && ymax <= ymin) DebugStop();
-    settings.fYRange[it.first] = {ymin, ymax};
-    for (int i = 0; i < n; i++) {
-      const REAL y = n == 1 ? ymin : ymin + (ymax - ymin) * REAL(i) / REAL(n - 1);
-      coefs.push_back({it.first, i, y});
-    }
+  for (int i = 0; i < n; i++) {
+    const REAL y = n == 1 ? settings.fYMin : settings.fYMin + (settings.fYMax - settings.fYMin) * REAL(i) / REAL(n - 1);
+    coefs.push_back({i, y});
   }
 
   // initial guess: "InitialK" (one value, or NPoints values), "InitialLog10K" (NPoints values),
-  // default the constant "K" of the domain
+  // default the constant "K" of the first domain
+  if (simData.fTGeometry.fDomainNameAndMatId.empty()) DebugStop();
+  const int firstMatId = simData.fTGeometry.fDomainNameAndMatId.begin()->second;
   settings.fInitialK.resize(coefs.size());
   for (size_t j = 0; j < coefs.size(); j++) {
-    REAL k = simData.fTReservoirProperties.fPorosityAndPermeability[coefs[j].fMatId].second;
+    REAL k = simData.fTReservoirProperties.fPorosityAndPermeability[firstMatId].second;
     if (adj.contains("InitialK")) {
       auto &init = adj["InitialK"];
       if (init.is_array()) {
@@ -157,7 +151,7 @@ TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &
   if (adj.contains("StagnationTolerance")) settings.fStagnationTolerance = adj["StagnationTolerance"];
   if (adj.contains("StagnationIterations")) settings.fStagnationIterations = adj["StagnationIterations"];
 
-  // "FixedPoints": [0, "top"] fixes these interpolation points of every variable domain
+  // "FixedPoints": [0, "top"] fixes these interpolation points
   settings.fFixed.assign(coefs.size(), false);
   if (adj.contains("FixedPoints")) {
     for (auto &entry : adj["FixedPoints"]) {
@@ -169,29 +163,18 @@ TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &
         std::cerr << "AdjustPermeability: invalid entry " << entry << " in FixedPoints (NPoints = " << n << ")" << std::endl;
         DebugStop();
       }
-      for (size_t j = 0; j < coefs.size(); j++)
-        if (coefs[j].fPoint == point) settings.fFixed[j] = true;
+      settings.fFixed[point] = true;
     }
   }
   return settings;
 }
 
-/// Store the n-point ln K interpolation given by theta in simData
-void SetPermeability(TSFProblemData &simData, const TAdjustSettings &settings, const std::vector<TCoefficient> &coefs,
-                     const std::vector<REAL> &theta) {
-  std::map<int, std::vector<REAL>> logK;
-  for (size_t j = 0; j < coefs.size(); j++) {
-    auto &v = logK[coefs[j].fMatId];
-    v.resize(settings.fNPoints);
-    v[coefs[j].fPoint] = theta[j];
-  }
-  for (auto &it : logK) {
-    TVarK &varK = simData.fTReservoirProperties.fVariablePermeability[it.first];
-    const auto &range = settings.fYRange.at(it.first);
-    varK.fIsVariable = true;
-    varK.fInterpolateLogK = true;
-    varK.SetEquallySpaced(range.first, range.second, it.second);
-  }
+/// Store the n-point ln K interpolation given by theta as the reservoir permeability of simData
+void SetPermeability(TSFProblemData &simData, const TAdjustSettings &settings, const std::vector<REAL> &theta) {
+  TVarK &varK = simData.fTReservoirProperties.fVariablePermeability;
+  varK.fIsVariable = true;
+  varK.fInterpolateLogK = true;
+  varK.SetEquallySpaced(settings.fYMin, settings.fYMax, theta);
 }
 
 /// Run the full simulation from the uniform initial saturation with the permeability currently stored in simData
@@ -362,19 +345,16 @@ int main(int argc, char *const argv[]) {
   TSFProblemData simData;
   simData.ReadJSONFile(inputFile);
 
-  std::map<int, TVarK> refFunction; // permeability functions of the reference run
-  for (auto &it : simData.fTReservoirProperties.fVariablePermeability)
-    if (it.second.fIsVariable) refFunction[it.first] = it.second;
-  if (refFunction.empty()) {
-    std::cerr << "AdjustPermeability: no domain with \"VariableK\": true in " << inputFile << std::endl;
+  const TVarK refFunction = simData.fTReservoirProperties.fVariablePermeability; // permeability of the reference run
+  if (!refFunction.fIsVariable) {
+    std::cerr << "AdjustPermeability: no \"VariablePermeability\" in the \"ReservoirProperties\" of " << inputFile << std::endl;
     return 1;
   }
   std::vector<TCoefficient> coefs;
   const TAdjustSettings settings = ReadAdjustSettings(inputFile, simData, coefs);
   const int ncoef = static_cast<int>(coefs.size());
   std::cout << std::setprecision(8);
-  std::cout << "Adjusting ln K at " << settings.fNPoints << " interpolation points per variable domain ("
-            << ncoef << " coefficients)" << std::endl;
+  std::cout << "Adjusting ln K at " << settings.fNPoints << " interpolation points" << std::endl;
 
   // coefficients that are adjusted (the others stay at their initial value)
   std::vector<int> active;
@@ -390,16 +370,13 @@ int main(int argc, char *const argv[]) {
 
   // ---- Step 1: reference run with the permeability given in the input file
   std::cout << "Step 1: reference simulation with" << std::endl;
-  for (auto &it : refFunction) {
-    std::cout << "  matid " << it.first << std::endl;
-    PrintFunction(std::cout, it.second);
-  }
+  PrintFunction(std::cout, refFunction);
   const TForwardResult reference = RunForward(simData, "reference");
   // reference permeability at the interpolation points of the adjusted function
   std::vector<REAL> Kref(ncoef);
   for (int j = 0; j < ncoef; j++) {
     TPZManVector<REAL, 3> x = {0.0, coefs[j].fY, 0.0};
-    Kref[j] = refFunction[coefs[j].fMatId].Evaluate(x);
+    Kref[j] = refFunction.Evaluate(x);
   }
 
   // ---- Step 2: restart from the uniform initial saturation with the initial guess
@@ -412,7 +389,7 @@ int main(int argc, char *const argv[]) {
     return K;
   };
   auto Evaluate = [&](const std::vector<REAL> &th, const std::string &label) {
-    SetPermeability(simData, settings, coefs, th);
+    SetPermeability(simData, settings, th);
     return RunForward(simData, label);
   };
 
@@ -556,7 +533,7 @@ int main(int argc, char *const argv[]) {
   }
 
   const std::vector<REAL> Kadj = ToK(theta);
-  SetPermeability(simData, settings, coefs, theta);
+  SetPermeability(simData, settings, theta);
   std::cout << "\n" << (converged ? "Converged" : "Not converged") << ", final error " << E << std::endl;
   std::cout << "Reference vs adjusted K at the interpolation points:" << std::endl;
   for (int j = 0; j < ncoef; j++)
@@ -568,20 +545,17 @@ int main(int argc, char *const argv[]) {
   {
     // K(y) of the reference, initial and adjusted functions, sampled over the interpolation range
     std::ofstream profile(prefix + "-profile.txt");
-    profile << std::setprecision(10) << "# matid y K_reference K_initial K_adjusted" << std::endl;
+    profile << std::setprecision(10) << "# y K_reference K_initial K_adjusted" << std::endl;
     TSFProblemData initData = simData;
-    SetPermeability(initData, settings, coefs, theta0);
+    SetPermeability(initData, settings, theta0);
     const int nsample = 200;
-    for (auto &it : refFunction) {
-      const auto range = settings.fYRange.at(it.first);
-      const REAL y0 = std::min(range.first, it.second.fY.front()), y1 = std::max(range.second, it.second.fY.back());
-      for (int s = 0; s <= nsample; s++) {
-        TPZManVector<REAL, 3> x = {0.0, y0 + (y1 - y0) * REAL(s) / REAL(nsample), 0.0};
-        profile << it.first << " " << x[1] << " " << it.second.Evaluate(x) << " "
-                << initData.fTReservoirProperties.fVariablePermeability[it.first].Evaluate(x) << " "
-                << simData.fTReservoirProperties.fVariablePermeability[it.first].Evaluate(x) << std::endl;
-      }
-      profile << "\n\n";
+    const REAL y0 = std::min(settings.fYMin, refFunction.fY.front());
+    const REAL y1 = std::max(settings.fYMax, refFunction.fY.back());
+    for (int s = 0; s <= nsample; s++) {
+      TPZManVector<REAL, 3> x = {0.0, y0 + (y1 - y0) * REAL(s) / REAL(nsample), 0.0};
+      profile << x[1] << " " << refFunction.Evaluate(x) << " "
+              << initData.fTReservoirProperties.fVariablePermeability.Evaluate(x) << " "
+              << simData.fTReservoirProperties.fVariablePermeability.Evaluate(x) << std::endl;
     }
   }
   std::vector<REAL> diff(reference.fSaturation.size());

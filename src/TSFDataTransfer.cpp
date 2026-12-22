@@ -1145,13 +1145,10 @@ void TSFDataTransfer::InitializeAlgebraicTransport(TSFAlgebraicTransport &transp
     }
     if (!fountmat) DebugStop();
 
-    // permeability varying linearly in y, evaluated at the cell center
+    // y-dependent permeability of the reservoir (same for every domain), evaluated at the cell center
     {
-      auto &varKMap = simData->fTReservoirProperties.fVariablePermeability;
-      auto varKIt = varKMap.find(matId);
-      if (varKIt != varKMap.end() && varKIt->second.fIsVariable) {
-        transport.fCellsData.fKappa[i] = varKIt->second.Evaluate(coord);
-      }
+      const auto &varK = simData->fTReservoirProperties.fVariablePermeability;
+      if (varK.fIsVariable) transport.fCellsData.fKappa[i] = varK.Evaluate(coord);
     }
 
     // Setting initial saturation, pressure, porosity and kappa using functions if provided

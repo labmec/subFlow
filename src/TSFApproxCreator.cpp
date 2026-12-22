@@ -39,9 +39,10 @@ void TSFApproxCreator::AddDarcyMaterials() {
     matDarcy->SetAxisymmetry(fSimData->fTNumerics.fIsAxisymmetric);
     REAL permeability = fSimData->fTReservoirProperties.fPorosityAndPermeability[matId].second;
     matDarcy->SetConstantPermeability(permeability);
-    auto varKIt = fSimData->fTReservoirProperties.fVariablePermeability.find(matId);
-    if (varKIt != fSimData->fTReservoirProperties.fVariablePermeability.end() && varKIt->second.fIsVariable) {
-      const TSFProblemData::TReservoirProperties::TVariablePermeability varK = varKIt->second; // captured by value
+    // the reservoir's y-dependent permeability, when given, is used by every Darcy material
+    if (fSimData->fTReservoirProperties.fVariablePermeability.fIsVariable) {
+      const TSFProblemData::TReservoirProperties::TVariablePermeability varK =
+          fSimData->fTReservoirProperties.fVariablePermeability; // captured by value
       PermeabilityFunctionType kfunc = [varK](const TPZVec<REAL> &x) -> STATE {
         return varK.Evaluate(x);
       };

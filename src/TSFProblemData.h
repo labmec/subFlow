@@ -314,8 +314,9 @@ public:
     // associates with a material id the porosity and permeability
     std::map<int, std::pair<REAL, REAL>> fPorosityAndPermeability;
 
-    // associates with a material id a y-dependent permeability (only for domains with "VariableK": true)
-    std::map<int, TVariablePermeability> fVariablePermeability;
+    // y-dependent permeability of the reservoir ("ReservoirProperties": {"VariablePermeability": ...}).
+    // When fIsVariable it replaces the constant "K" of every domain (all Darcy materials and transport cells).
+    TVariablePermeability fVariablePermeability;
 
     // Function that given a point (x,y,z) returns p0 (initial pressure)
     std::function<REAL(const TPZVec<REAL> &)> fP0Func;
