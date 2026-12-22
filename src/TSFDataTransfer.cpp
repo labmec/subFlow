@@ -1151,7 +1151,7 @@ void TSFDataTransfer::InitializeAlgebraicTransport(TSFAlgebraicTransport &transp
       if (varK.fIsVariable) transport.fCellsData.fKappa[i] = varK.Evaluate(coord);
     }
 
-    // Setting initial saturation, pressure, porosity and kappa using functions if provided
+    // Setting initial saturation, pressure and porosity using functions if provided
     REAL s0_value = 0.0;
     auto s0_func = transport.fCellsData.fSimData->fTReservoirProperties.fS0Func;
     if (s0_func) s0_value = s0_func(coord);
@@ -1171,12 +1171,6 @@ void TSFDataTransfer::InitializeAlgebraicTransport(TSFAlgebraicTransport &transp
     transport.fCellsData.fDensityGas[i] = rhog;
     transport.fCellsData.fVolumeFactorWater[i] = rhow / transport.fCellsData.fDensityWater[i];
     transport.fCellsData.fVolumeFactorGas[i] = rhog / transport.fCellsData.fDensityGas[i];
-
-    auto kappa_func = transport.fCellsData.fSimData->fTReservoirProperties.fKappaFunc;
-    if (kappa_func) {
-      REAL kappa_value = kappa_func(coord);
-      transport.fCellsData.fKappa[i] = kappa_value;
-    }
 
     auto porosity_func = transport.fCellsData.fSimData->fTReservoirProperties.fPorosityFunc;
     if (porosity_func) {

@@ -266,14 +266,12 @@ public:
     /**
      * @brief Permeability varying with the y coordinate, given at n interpolation points (fY[i], ln K_i).
      *
-     * Between two consecutive points ln K is interpolated linearly (fInterpolateLogK = true, the default), so the
-     * permeability varies geometrically and always stays positive. With fInterpolateLogK = false K itself is
-     * interpolated linearly (the behaviour of the legacy "KBottom"/"KTop" input).
+     * Between two consecutive points ln K is interpolated linearly, so the permeability varies geometrically and
+     * always stays positive.
      * Outside [fY.front(), fY.back()] the permeability is kept constant at the nearest end value.
      */
     struct TVariablePermeability {
       bool fIsVariable = false;
-      bool fInterpolateLogK = true;
       std::vector<REAL> fY;    // interpolation abscissas (y coordinate), strictly increasing
       std::vector<REAL> fLogK; // natural logarithm of the permeability at fY
 
@@ -288,14 +286,6 @@ public:
         fLogK = logK;
       }
 
-      /// Two points with K interpolated linearly (legacy "KBottom": [y, K], "KTop": [y, K])
-      void SetLinear(REAL ybottom, REAL kbottom, REAL ytop, REAL ktop) {
-        if (ytop <= ybottom || kbottom <= 0.0 || ktop <= 0.0) DebugStop();
-        fY = {ybottom, ytop};
-        fLogK = {std::log(kbottom), std::log(ktop)};
-        fInterpolateLogK = false;
-      }
-
       REAL Evaluate(const TPZVec<REAL> &x) const {
         const int n = NPoints();
         if (n == 0 || static_cast<int>(fLogK.size()) != n) DebugStop();
@@ -305,9 +295,7 @@ public:
         // first point strictly above y: y lies in [fY[i-1], fY[i])
         const int i = static_cast<int>(std::upper_bound(fY.begin(), fY.end(), y) - fY.begin());
         const REAL t = (y - fY[i - 1]) / (fY[i] - fY[i - 1]);
-        if (fInterpolateLogK) return std::exp(fLogK[i - 1] + t * (fLogK[i] - fLogK[i - 1]));
-        const REAL k0 = std::exp(fLogK[i - 1]), k1 = std::exp(fLogK[i]);
-        return k0 + t * (k1 - k0);
+        return std::exp(fLogK[i - 1] + t * (fLogK[i] - fLogK[i - 1]));
       }
     };
 
@@ -317,6 +305,22 @@ public:
     // y-dependent permeability of the reservoir ("ReservoirProperties": {"VariablePermeability": ...}).
     // When fIsVariable it replaces the constant "K" of every domain (all Darcy materials and transport cells).
     TVariablePermeability fVariablePermeability;
+
+    /// Make the permeability y-dependent: n = logK.size() points equally spaced in [ymin, ymax], ln K interpolated
+    void SetVariablePermeability(REAL ymin, REAL ymax, const std::vector<REAL> &logK) {
+      fVariablePermeability.SetEquallySpaced(ymin, ymax, logK);
+      fVariablePermeability.fIsVariable = true;
+    }
+
+    /// Make the permeability y-dependent: ln K given at the strictly increasing points y, ln K interpolated
+    void SetVariablePermeability(const std::vector<REAL> &y, const std::vector<REAL> &logK) {
+      if (y.empty() || y.size() != logK.size()) DebugStop();
+      for (size_t i = 1; i < y.size(); i++)
+        if (y[i] <= y[i - 1]) DebugStop();
+      fVariablePermeability.fY = y;
+      fVariablePermeability.fLogK = logK;
+      fVariablePermeability.fIsVariable = true;
+    }
 
     // Function that given a point (x,y,z) returns p0 (initial pressure)
     std::function<REAL(const TPZVec<REAL> &)> fP0Func;
@@ -329,9 +333,6 @@ public:
 
     // File containing an initial Transport solution vector
     std::string fS0FileName = "";
-
-    // Function that given a point (x,y,z) returns permeability
-    std::function<REAL(const TPZVec<REAL> &)> fKappaFunc;
 
     // Function that given a point (x,y,z) returns porosity
     std::function<REAL(const TPZVec<REAL> &)> fPorosityFunc;
@@ -353,7 +354,6 @@ public:
       fSol0FileName = other.fSol0FileName;
       fS0Func = other.fS0Func;
       fS0FileName = other.fS0FileName;
-      fKappaFunc = other.fKappaFunc;
       fPorosityFunc = other.fPorosityFunc;
     }
 
@@ -365,7 +365,6 @@ public:
       fSol0FileName = other.fSol0FileName;
       fS0Func = other.fS0Func;
       fS0FileName = other.fS0FileName;
-      fKappaFunc = other.fKappaFunc;
       fPorosityFunc = other.fPorosityFunc;
       return *this;
     }

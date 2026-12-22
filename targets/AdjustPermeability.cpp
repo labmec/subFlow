@@ -22,7 +22,7 @@
 //     <prefix>-history.txt  error, gradient norm and K at the interpolation points per iteration
 //     <prefix>-profile.txt  K(y) of the reference, the initial guess and the adjusted function
 //
-// Usage: AdjustPermeability [input.json]   (default AdjustPermeability.json, read from INPUTDIR)
+// Usage: AdjustPermeability [input.json]   (default AdjustPermeability6.json, the 6-point case; read from INPUTDIR)
 
 #include "TPZGmshReader.h"
 #include "TPZMultiphysicsCompMesh.h"
@@ -48,23 +48,23 @@ namespace {
 
 using TVarK = TSFProblemData::TReservoirProperties::TVariablePermeability;
 
-/// One unknown: ln K at interpolation point fPoint of the reservoir permeability function
-struct TCoefficient {
-  int fPoint;
-  REAL fY;
-  std::string Name() const {
-    std::ostringstream str;
-    str << "point " << fPoint << " (y=" << fY << ")";
-    return str.str();
-  }
-};
-
-/// Settings of the adjustment, from the "PermeabilityAdjustment" block of the input file
+/// Settings of the inverse problem (the permeability fit), as opposed to TSFProblemData, which describes the
+/// forward problem solved by every simulation run.
+///
+/// Filled once by ReadAdjustSettings from the "PermeabilityAdjustment" block of the input file (keys not given keep
+/// the defaults below) and then used read-only. The fields fall into three groups:
+///  - what is adjusted: the interpolation points of ln K(y) (fNPoints, fYMin/fYMax, fPointY), the initial guess
+///    (fInitialK) and the points kept at their initial value (fFixed). The unknowns are theta[j] = ln K(fPointY[j]);
+///  - how a Gauss-Newton update is computed: finite-difference step (fFDPerturbation), truncation of unidentifiable
+///    eigen-directions of J^T J (fEigenCutoff), step limit (fMaxLogStep) and line search (fMaxLineSearch);
+///  - when to stop: fMaxIterations, fErrorTolerance, fGradientTolerance and the stagnation test
+///    (fStagnationTolerance, fStagnationIterations).
 struct TAdjustSettings {
   int fNPoints = 2;                 // interpolation points of the adjusted ln K(y)
   REAL fYMin = 0.0, fYMax = 1.0;    // their range; default: range of the reference function
-  std::vector<REAL> fInitialK;      // initial guess, one value per coefficient
-  std::vector<bool> fFixed;         // coefficients kept at their initial value
+  std::vector<REAL> fPointY;        // y of each interpolation point, equally spaced in [fYMin, fYMax]
+  std::vector<REAL> fInitialK;      // initial guess, one value per point
+  std::vector<bool> fFixed;         // points kept at their initial value
   int fMaxIterations = 20;
   REAL fGradientTolerance = 1.0e-8; // on ||dE/dtheta||, theta = ln K
   REAL fErrorTolerance = 1.0e-14;   // stop as well when E itself is this small
@@ -80,8 +80,8 @@ struct TAdjustSettings {
 struct TForwardResult {
   std::vector<REAL> fSaturation;
   std::vector<REAL> fVolume;
-  std::vector<REAL> fKappa;
-  std::vector<int64_t> fGeoIndex;
+  std::vector<REAL> fKappa; // permeability
+  std::vector<int64_t> fGeoIndex; // geometric element index
 };
 
 TPZGeoMesh *ReadMeshFromGmsh(TSFProblemData &simData) {
@@ -92,8 +92,15 @@ TPZGeoMesh *ReadMeshFromGmsh(TSFProblemData &simData) {
   return gmesh;
 }
 
-/// Read the "PermeabilityAdjustment" block and build the list of unknowns (one per interpolation point)
-TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &simData, std::vector<TCoefficient> &coefs) {
+/// Label of interpolation point j, e.g. "point 3 (y=0.48)", for the console and history output
+std::string PointName(const TAdjustSettings &settings, int j) {
+  std::ostringstream str;
+  str << "point " << j << " (y=" << settings.fPointY[j] << ")";
+  return str.str();
+}
+
+/// Read the "PermeabilityAdjustment" block of the input file
+TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &simData) {
   TAdjustSettings settings;
   std::ifstream file(std::string(INPUTDIR) + "/" + filename);
   json input = json::parse(file, nullptr, true, true);
@@ -111,31 +118,29 @@ TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &
   }
   if (n > 1 && settings.fYMax <= settings.fYMin) DebugStop();
 
-  coefs.clear();
-  for (int i = 0; i < n; i++) {
-    const REAL y = n == 1 ? settings.fYMin : settings.fYMin + (settings.fYMax - settings.fYMin) * REAL(i) / REAL(n - 1);
-    coefs.push_back({i, y});
-  }
+  settings.fPointY.resize(n);
+  for (int j = 0; j < n; j++)
+    settings.fPointY[j] = n == 1 ? settings.fYMin : settings.fYMin + (settings.fYMax - settings.fYMin) * REAL(j) / REAL(n - 1);
 
   // initial guess: "InitialK" (one value, or NPoints values), "InitialLog10K" (NPoints values),
   // default the constant "K" of the first domain
   if (simData.fTGeometry.fDomainNameAndMatId.empty()) DebugStop();
   const int firstMatId = simData.fTGeometry.fDomainNameAndMatId.begin()->second;
-  settings.fInitialK.resize(coefs.size());
-  for (size_t j = 0; j < coefs.size(); j++) {
+  settings.fInitialK.resize(n);
+  for (int j = 0; j < n; j++) {
     REAL k = simData.fTReservoirProperties.fPorosityAndPermeability[firstMatId].second;
     if (adj.contains("InitialK")) {
       auto &init = adj["InitialK"];
       if (init.is_array()) {
         if (static_cast<int>(init.size()) != n) DebugStop();
-        k = init[coefs[j].fPoint];
+        k = init[j];
       } else {
         k = init;
       }
     } else if (adj.contains("InitialLog10K")) {
       auto &init = adj["InitialLog10K"];
       if (!init.is_array() || static_cast<int>(init.size()) != n) DebugStop();
-      k = std::pow(10.0, init[coefs[j].fPoint].get<REAL>());
+      k = std::pow(10.0, init[j].get<REAL>());
     }
     if (!(k > 0.0)) DebugStop();
     settings.fInitialK[j] = k;
@@ -152,7 +157,7 @@ TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &
   if (adj.contains("StagnationIterations")) settings.fStagnationIterations = adj["StagnationIterations"];
 
   // "FixedPoints": [0, "top"] fixes these interpolation points
-  settings.fFixed.assign(coefs.size(), false);
+  settings.fFixed.assign(n, false);
   if (adj.contains("FixedPoints")) {
     for (auto &entry : adj["FixedPoints"]) {
       int point = -1;
@@ -167,14 +172,6 @@ TAdjustSettings ReadAdjustSettings(const std::string &filename, TSFProblemData &
     }
   }
   return settings;
-}
-
-/// Store the n-point ln K interpolation given by theta as the reservoir permeability of simData
-void SetPermeability(TSFProblemData &simData, const TAdjustSettings &settings, const std::vector<REAL> &theta) {
-  TVarK &varK = simData.fTReservoirProperties.fVariablePermeability;
-  varK.fIsVariable = true;
-  varK.fInterpolateLogK = true;
-  varK.SetEquallySpaced(settings.fYMin, settings.fYMax, theta);
 }
 
 /// Run the full simulation from the uniform initial saturation with the permeability currently stored in simData
@@ -322,14 +319,14 @@ void WriteCellVTK(const std::string &filename, TPZGeoMesh *gmesh, const std::vec
   }
 }
 
-void PrintCoefficients(std::ostream &out, const std::vector<TCoefficient> &coefs, const std::vector<REAL> &K) {
-  for (size_t j = 0; j < coefs.size(); j++) out << "    " << coefs[j].Name() << ": K = " << K[j] << std::endl;
+void PrintPoints(std::ostream &out, const TAdjustSettings &settings, const std::vector<REAL> &K) {
+  for (int j = 0; j < settings.fNPoints; j++) out << "    " << PointName(settings, j) << ": K = " << K[j] << std::endl;
 }
 
 void PrintFunction(std::ostream &out, const TVarK &varK) {
   for (int i = 0; i < varK.NPoints(); i++)
     out << "    y = " << varK.fY[i] << ": K = " << std::exp(varK.fLogK[i]) << std::endl;
-  out << "    (" << (varK.fInterpolateLogK ? "ln K" : "K") << " interpolated linearly)" << std::endl;
+  out << "    (ln K interpolated linearly)" << std::endl;
 }
 
 } // namespace
@@ -339,7 +336,7 @@ int main(int argc, char *const argv[]) {
   TPZLogger::InitializePZLOG(std::string(INPUTDIR) + "/subFlow-log.cfg");
 #endif
 
-  const std::string inputFile = argc > 1 ? argv[1] : "AdjustPermeability.json";
+  const std::string inputFile = argc > 1 ? argv[1] : "AdjustPermeability6.json";
   std::string prefix = inputFile.substr(inputFile.find_last_of('/') + 1);
   if (prefix.size() > 5 && prefix.substr(prefix.size() - 5) == ".json") prefix.resize(prefix.size() - 5);
   TSFProblemData simData;
@@ -350,38 +347,37 @@ int main(int argc, char *const argv[]) {
     std::cerr << "AdjustPermeability: no \"VariablePermeability\" in the \"ReservoirProperties\" of " << inputFile << std::endl;
     return 1;
   }
-  std::vector<TCoefficient> coefs;
-  const TAdjustSettings settings = ReadAdjustSettings(inputFile, simData, coefs);
-  const int ncoef = static_cast<int>(coefs.size());
+  const TAdjustSettings settings = ReadAdjustSettings(inputFile, simData);
+  const int npoints = settings.fNPoints;
   std::cout << std::setprecision(8);
   std::cout << "Adjusting ln K at " << settings.fNPoints << " interpolation points" << std::endl;
 
-  // coefficients that are adjusted (the others stay at their initial value)
+  // points that are adjusted (the others stay at their initial value)
   std::vector<int> active;
-  for (int j = 0; j < ncoef; j++)
+  for (int j = 0; j < npoints; j++)
     if (!settings.fFixed[j]) active.push_back(j);
   const int nact = static_cast<int>(active.size());
   if (nact == 0) {
-    std::cerr << "AdjustPermeability: all coefficients are fixed, nothing to adjust" << std::endl;
+    std::cerr << "AdjustPermeability: all points are fixed, nothing to adjust" << std::endl;
     return 1;
   }
-  for (int j = 0; j < ncoef; j++)
-    if (settings.fFixed[j]) std::cout << "Kept fixed: " << coefs[j].Name() << " K = " << settings.fInitialK[j] << std::endl;
+  for (int j = 0; j < npoints; j++)
+    if (settings.fFixed[j]) std::cout << "Kept fixed: " << PointName(settings, j) << " K = " << settings.fInitialK[j] << std::endl;
 
   // ---- Step 1: reference run with the permeability given in the input file
   std::cout << "Step 1: reference simulation with" << std::endl;
   PrintFunction(std::cout, refFunction);
   const TForwardResult reference = RunForward(simData, "reference");
   // reference permeability at the interpolation points of the adjusted function
-  std::vector<REAL> Kref(ncoef);
-  for (int j = 0; j < ncoef; j++) {
-    TPZManVector<REAL, 3> x = {0.0, coefs[j].fY, 0.0};
+  std::vector<REAL> Kref(npoints);
+  for (int j = 0; j < npoints; j++) {
+    TPZManVector<REAL, 3> x = {0.0, settings.fPointY[j], 0.0};
     Kref[j] = refFunction.Evaluate(x);
   }
 
   // ---- Step 2: restart from the uniform initial saturation with the initial guess
-  std::vector<REAL> theta(ncoef);
-  for (int j = 0; j < ncoef; j++) theta[j] = std::log(settings.fInitialK[j]);
+  std::vector<REAL> theta(npoints);
+  for (int j = 0; j < npoints; j++) theta[j] = std::log(settings.fInitialK[j]);
   const std::vector<REAL> theta0 = theta;
   auto ToK = [](const std::vector<REAL> &th) {
     std::vector<REAL> K(th.size());
@@ -389,12 +385,12 @@ int main(int argc, char *const argv[]) {
     return K;
   };
   auto Evaluate = [&](const std::vector<REAL> &th, const std::string &label) {
-    SetPermeability(simData, settings, th);
+    simData.fTReservoirProperties.SetVariablePermeability(settings.fYMin, settings.fYMax, th);
     return RunForward(simData, label);
   };
 
   std::cout << "Step 2: simulation with the initial guess" << std::endl;
-  PrintCoefficients(std::cout, coefs, ToK(theta));
+  PrintPoints(std::cout, settings, ToK(theta));
   TForwardResult current = Evaluate(theta, "initial guess");
   const TForwardResult initialGuess = current;
   std::vector<REAL> r = Residual(current, reference);
@@ -402,7 +398,7 @@ int main(int argc, char *const argv[]) {
 
   std::ofstream history(prefix + "-history.txt");
   history << std::setprecision(10) << "# iteration error gradient_norm";
-  for (auto &c : coefs) history << " \"" << c.Name() << "\"";
+  for (int j = 0; j < npoints; j++) history << " \"" << PointName(settings, j) << "\"";
   history << std::endl;
   auto WriteHistory = [&](int it, REAL err, REAL gnorm) {
     history << it << " " << err << " " << gnorm;
@@ -430,7 +426,7 @@ int main(int argc, char *const argv[]) {
       const int j = active[a];
       std::vector<REAL> thp = theta;
       thp[j] += settings.fFDPerturbation;
-      const std::vector<REAL> rp = Residual(Evaluate(thp, "d/d " + coefs[j].Name()), reference);
+      const std::vector<REAL> rp = Residual(Evaluate(thp, "d/d " + PointName(settings, j)), reference);
       for (size_t i = 0; i < ncell; i++) J[i][a] = (rp[i] - r[i]) / settings.fFDPerturbation;
     }
 
@@ -447,7 +443,7 @@ int main(int argc, char *const argv[]) {
     gnorm = std::sqrt(gnorm);
     std::cout << "  ||dE/d ln K|| = " << gnorm;
     std::cout << std::endl;
-    for (int a = 0; a < nact; a++) std::cout << "    dE/d ln K(" << coefs[active[a]].Name() << ") = " << 2.0 * JTr[a] << std::endl;
+    for (int a = 0; a < nact; a++) std::cout << "    dE/d ln K(" << PointName(settings, active[a]) << ") = " << 2.0 * JTr[a] << std::endl;
     WriteHistory(iter, E, gnorm);
 
     if (gnorm < settings.fGradientTolerance) {
@@ -458,7 +454,7 @@ int main(int argc, char *const argv[]) {
     if (iter == settings.fMaxIterations) break;
 
     // Step 5/6: Gauss-Newton step dtheta = -(J^T J)^+ J^T r, with a truncated eigen-decomposition so that
-    // combinations of coefficients the saturation does not depend on are left unchanged, plus
+    // combinations of points the saturation does not depend on are left unchanged, plus
     // Levenberg-Marquardt damping (mu) and a backtracking line search.
     std::vector<REAL> lambda;
     std::vector<std::vector<REAL>> V;
@@ -466,7 +462,7 @@ int main(int argc, char *const argv[]) {
     const REAL lmax = *std::max_element(lambda.begin(), lambda.end());
     if (nact > 1) {
       std::cout << "  eigen-directions, components on the active points:";
-      for (int a = 0; a < nact; a++) std::cout << " " << coefs[active[a]].fPoint;
+      for (int a = 0; a < nact; a++) std::cout << " " << active[a];
       std::cout << std::endl;
     }
     for (int k = 0; k < nact && nact > 1; k++) {
@@ -479,7 +475,7 @@ int main(int argc, char *const argv[]) {
     bool accepted = false;
     const REAL Eold = E;
     for (int attempt = 0; attempt < 4 && !accepted; attempt++) {
-      std::vector<REAL> dtheta(ncoef, 0.0); // full length, zero for the fixed coefficients
+      std::vector<REAL> dtheta(npoints, 0.0); // full length, zero for the fixed points
       for (int k = 0; k < nact; k++) {
         if (lambda[k] <= settings.fEigenCutoff * lmax) continue;
         REAL proj = 0.0;
@@ -495,8 +491,8 @@ int main(int argc, char *const argv[]) {
 
       REAL alpha = 1.0;
       for (int ls = 0; ls < settings.fMaxLineSearch; ls++, alpha *= 0.5) {
-        std::vector<REAL> thnew(ncoef);
-        for (int a = 0; a < ncoef; a++) thnew[a] = theta[a] + alpha * dtheta[a];
+        std::vector<REAL> thnew(npoints);
+        for (int a = 0; a < npoints; a++) thnew[a] = theta[a] + alpha * dtheta[a];
         TForwardResult trial = Evaluate(thnew, "update, step " + std::to_string(alpha));
         std::vector<REAL> rnew = Residual(trial, reference);
         const REAL Enew = ErrorNorm(rnew);
@@ -517,8 +513,8 @@ int main(int argc, char *const argv[]) {
       std::cout << "No update decreases the error any further; stopping." << std::endl;
       break;
     }
-    std::cout << "  updated coefficients:" << std::endl;
-    PrintCoefficients(std::cout, coefs, ToK(theta));
+    std::cout << "  updated K at the interpolation points:" << std::endl;
+    PrintPoints(std::cout, settings, ToK(theta));
 
     // stagnation: the error no longer decreases significantly from one update to the next
     const REAL decrease = (Eold - E) / Eold;
@@ -533,11 +529,11 @@ int main(int argc, char *const argv[]) {
   }
 
   const std::vector<REAL> Kadj = ToK(theta);
-  SetPermeability(simData, settings, theta);
+  simData.fTReservoirProperties.SetVariablePermeability(settings.fYMin, settings.fYMax, theta);
   std::cout << "\n" << (converged ? "Converged" : "Not converged") << ", final error " << E << std::endl;
   std::cout << "Reference vs adjusted K at the interpolation points:" << std::endl;
-  for (int j = 0; j < ncoef; j++)
-    std::cout << "    " << coefs[j].Name() << ": reference " << Kref[j] << "  adjusted " << Kadj[j]
+  for (int j = 0; j < npoints; j++)
+    std::cout << "    " << PointName(settings, j) << ": reference " << Kref[j] << "  adjusted " << Kadj[j]
               << "  relative difference " << (Kadj[j] - Kref[j]) / Kref[j] << (settings.fFixed[j] ? "  (fixed)" : "")
               << std::endl;
 
@@ -547,7 +543,7 @@ int main(int argc, char *const argv[]) {
     std::ofstream profile(prefix + "-profile.txt");
     profile << std::setprecision(10) << "# y K_reference K_initial K_adjusted" << std::endl;
     TSFProblemData initData = simData;
-    SetPermeability(initData, settings, theta0);
+    initData.fTReservoirProperties.SetVariablePermeability(settings.fYMin, settings.fYMax, theta0);
     const int nsample = 200;
     const REAL y0 = std::min(settings.fYMin, refFunction.fY.front());
     const REAL y1 = std::max(settings.fYMax, refFunction.fY.back());

@@ -412,58 +412,48 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
   // ------------------------ Reservoir Properties ------------------------
   if (input.find("ReservoirProperties") != input.end()) {
     auto reservoir = input["ReservoirProperties"];
-    // Optional y-dependent permeability, the same for every domain. Two input forms:
+    // Optional y-dependent permeability, the same for every domain:
     //  "VariablePermeability": { "NPoints": n, "YRange": [ymin, ymax], "K": [K_1, ..., K_n] }
-    //      n points equally spaced in [ymin, ymax] (or explicit "Y": [y_1, ..., y_n]); ln K is interpolated.
-    //      Instead of "K" the values may be given as "Log10K"; "K" may also be a single value (uniform).
-    //  "VariablePermeability": { "KBottom": [y, K], "KTop": [y, K] }   (K itself interpolated linearly)
+    //  n points equally spaced in [ymin, ymax] (or explicit "Y": [y_1, ..., y_n]); ln K is interpolated linearly.
+    //  Instead of "K" the values may be given as "Log10K"; "K" may also be a single value (uniform).
     if (reservoir.contains("VariablePermeability")) {
       auto &interp = reservoir["VariablePermeability"];
-      TReservoirProperties::TVariablePermeability varK;
-      varK.fIsVariable = true;
       if (interp.contains("KBottom") || interp.contains("KTop")) {
-        if (!interp.contains("KBottom") || !interp.contains("KTop")) DebugStop();
-        auto &kbottom = interp["KBottom"];
-        auto &ktop = interp["KTop"];
-        if (!kbottom.is_array() || kbottom.size() != 2 || !ktop.is_array() || ktop.size() != 2) DebugStop();
-        varK.SetLinear(kbottom[0].get<REAL>(), kbottom[1].get<REAL>(), ktop[0].get<REAL>(), ktop[1].get<REAL>());
-      } else {
-        if (!interp.contains("NPoints")) DebugStop();
-        const int npoints = interp["NPoints"];
-        if (npoints < 1) DebugStop();
-        std::vector<REAL> logK(npoints);
-        if (interp.contains("K")) {
-          auto &kval = interp["K"];
-          if (kval.is_array()) {
-            if (static_cast<int>(kval.size()) != npoints) DebugStop();
-            for (int i = 0; i < npoints; i++) logK[i] = std::log(kval[i].get<REAL>());
-          } else {
-            logK.assign(npoints, std::log(kval.get<REAL>()));
-          }
-        } else if (interp.contains("Log10K")) {
-          auto &kval = interp["Log10K"];
-          if (!kval.is_array() || static_cast<int>(kval.size()) != npoints) DebugStop();
-          for (int i = 0; i < npoints; i++) logK[i] = kval[i].get<REAL>() * std::log(10.0);
-        } else {
-          DebugStop(); // "K" or "Log10K" required
-        }
-        for (REAL v : logK)
-          if (!std::isfinite(v)) DebugStop(); // K <= 0
-        if (interp.contains("Y")) {
-          auto &yval = interp["Y"];
-          if (!yval.is_array() || static_cast<int>(yval.size()) != npoints) DebugStop();
-          varK.fY.resize(npoints);
-          for (int i = 0; i < npoints; i++) varK.fY[i] = yval[i];
-          for (int i = 1; i < npoints; i++)
-            if (varK.fY[i] <= varK.fY[i - 1]) DebugStop();
-          varK.fLogK = logK;
-        } else {
-          if (!interp.contains("YRange") || interp["YRange"].size() != 2) DebugStop();
-          varK.SetEquallySpaced(interp["YRange"][0].get<REAL>(), interp["YRange"][1].get<REAL>(), logK);
-        }
-        varK.fInterpolateLogK = true;
+        std::cerr << "TSFProblemData: \"KBottom\"/\"KTop\" are no longer supported in \"VariablePermeability\"; "
+                  << "use \"NPoints\": 2, \"YRange\": [yBottom, yTop], \"K\": [KBottom, KTop] (ln K interpolated)" << std::endl;
+        DebugStop();
       }
-      fTReservoirProperties.fVariablePermeability = varK;
+      if (!interp.contains("NPoints")) DebugStop();
+      const int npoints = interp["NPoints"];
+      if (npoints < 1) DebugStop();
+      std::vector<REAL> logK(npoints);
+      if (interp.contains("K")) {
+        auto &kval = interp["K"];
+        if (kval.is_array()) {
+          if (static_cast<int>(kval.size()) != npoints) DebugStop();
+          for (int i = 0; i < npoints; i++) logK[i] = std::log(kval[i].get<REAL>());
+        } else {
+          logK.assign(npoints, std::log(kval.get<REAL>()));
+        }
+      } else if (interp.contains("Log10K")) {
+        auto &kval = interp["Log10K"];
+        if (!kval.is_array() || static_cast<int>(kval.size()) != npoints) DebugStop();
+        for (int i = 0; i < npoints; i++) logK[i] = kval[i].get<REAL>() * std::log(10.0);
+      } else {
+        DebugStop(); // "K" or "Log10K" required
+      }
+      for (REAL v : logK)
+        if (!std::isfinite(v)) DebugStop(); // K <= 0
+      if (interp.contains("Y")) {
+        auto &yval = interp["Y"];
+        if (!yval.is_array() || static_cast<int>(yval.size()) != npoints) DebugStop();
+        std::vector<REAL> y(npoints);
+        for (int i = 0; i < npoints; i++) y[i] = yval[i];
+        fTReservoirProperties.SetVariablePermeability(y, logK);
+      } else {
+        if (!interp.contains("YRange") || interp["YRange"].size() != 2) DebugStop();
+        fTReservoirProperties.SetVariablePermeability(interp["YRange"][0].get<REAL>(), interp["YRange"][1].get<REAL>(), logK);
+      }
     }
     if (reservoir.find("s0") != reservoir.end()) {
       auto s0 = reservoir["s0"];
