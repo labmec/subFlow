@@ -248,7 +248,9 @@ void TSFSFIAnalysis::TransferDarcyToTransport() {
 
 void TSFSFIAnalysis::UpdateLastStateVariables() {
   fTransportAnalysis.SetLastStateVariables();
-  fDarcyAnalysis.SetLastStateVariables();
+  // The Darcy last state is only used to assemble the Darcy problem. In a transport-only analysis that problem is solved
+  // once, so afterwards this (expensive) update is not needed.
+  if (fShouldSolveDarcy) fDarcyAnalysis.SetLastStateVariables();
 }
 
 void TSFSFIAnalysis::SaveSolution(int tstep) {

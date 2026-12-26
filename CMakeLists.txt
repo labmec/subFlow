@@ -29,8 +29,11 @@ file(GLOB_RECURSE PZ_SRC
 add_custom_target( GlobalFiles SOURCES ${PZ_SRC})
 # ----------------
 
+# zlib is used by TSFDyeMap to read .png files
+find_package(ZLIB REQUIRED)
+
 add_library(subFlow_lib SHARED "")
-target_link_libraries(subFlow_lib PUBLIC NeoPZ::pz)
+target_link_libraries(subFlow_lib PUBLIC NeoPZ::pz PRIVATE ZLIB::ZLIB)
 target_include_directories(subFlow_lib PUBLIC ${PZ_INCLUDE_DIRS})
 set_target_properties(subFlow_lib PROPERTIES LINKER_LANGUAGE CXX)
 
