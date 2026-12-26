@@ -48,6 +48,8 @@ target_link_libraries(module-hydrostatic PRIVATE subFlow_lib)
 add_executable(AdjustPermeability AdjustPermeability.cpp)
 target_link_libraries(AdjustPermeability PRIVATE subFlow_lib)
 
-find_package(ZLIB REQUIRED)
 add_executable(map-dye map-dye.cpp)
-target_link_libraries(map-dye PRIVATE subFlow_lib ZLIB::ZLIB)
+target_link_libraries(map-dye PRIVATE subFlow_lib)
+
+add_executable(AdjustPermeabilityDye AdjustPermeabilityDye.cpp)
+target_link_libraries(AdjustPermeabilityDye PRIVATE subFlow_lib)

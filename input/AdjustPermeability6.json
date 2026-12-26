@@ -87,7 +87,7 @@
         "ReferencePressure": 0.0
     },
     "PetroPhysics": {
-        "KrModel": 1, // 0: Linear, 1: Quadratic
+        "KrModel": 0, // 0: Linear (the dye is a tracer), 1: Quadratic
         "Swr": 0.0, // Residual water saturation
         "Sgr": 0.0 // Residual oil saturation
     },
