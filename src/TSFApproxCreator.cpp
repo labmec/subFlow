@@ -26,9 +26,37 @@ void TSFApproxCreator::ConfigureDarcySpace() {
   gSinglePointMemory = true;                      // this variable, declared in pzcompelwithmem.h, set a single memory value for a compel
 }
 
+REAL TSFApproxCreator::TopRowBottom(TPZGeoMesh *gmesh, int dim) {
+  // lowest and highest corner node of an element
+  auto Range = [](TPZGeoEl *gel) {
+    std::pair<REAL, REAL> range(std::numeric_limits<REAL>::max(), std::numeric_limits<REAL>::lowest());
+    for (int i = 0; i < gel->NCornerNodes(); i++) {
+      const REAL y = gel->NodePtr(i)->Coord(1);
+      range.first = std::min(range.first, y);
+      range.second = std::max(range.second, y);
+    }
+    return range;
+  };
+  auto IsDomain = [dim](TPZGeoEl *gel) { return gel && gel->Dimension() == dim && !gel->HasSubElement(); };
+  REAL top = std::numeric_limits<REAL>::lowest();
+  for (TPZGeoEl *gel : gmesh->ElementVec())
+    if (IsDomain(gel)) top = std::max(top, Range(gel).second);
+  REAL bottom = top;
+  for (TPZGeoEl *gel : gmesh->ElementVec()) {
+    if (!IsDomain(gel)) continue;
+    const std::pair<REAL, REAL> range = Range(gel);
+    if (top - range.second < 1.0e-6 * (range.second - range.first)) bottom = std::min(bottom, range.first);
+  }
+  return bottom;
+}
+
 void TSFApproxCreator::AddDarcyMaterials() {
   // Add materials to the HDivApproxCreator
   int dim = fSimData->fTGeometry.fDimension;
+  {
+    auto &varK = fSimData->fTReservoirProperties.fVariablePermeability;
+    if (varK.fHasTopRow) varK.fTopRowY = TopRowBottom(fGeoMesh, dim);
+  }
   TSFMixedDarcy *matDarcy = nullptr;
 
   std::map<std::string, int> &domainNameAndMatId = fSimData->fTGeometry.fDomainNameAndMatId;
