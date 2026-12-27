@@ -6,7 +6,7 @@
         {
             "name": "dom",
             "matid": 1,
-            "K": 2.0e-12, //[m^2] ~ 2000 mD
+            "K": 2.0e-12, // [m^2] ~ 2000 mD
             "phi": 0.3
         }
     ],
@@ -24,7 +24,7 @@
             "name": "diffuser",
             "matid": 3,
             "type": 0, // imposed pressure
-            "value": 0, //
+            "value": 0,
             "functionID": 0,
             "ExternalSaturation": 1.0,
             "SaturationFunctionID": 0
@@ -42,14 +42,14 @@
             "name": "sandscreen",
             "matid": 5,
             "type": 0, // imposed pressure
-            "value": 26.0e3, // 1.0 [MPa]
+            "value": 26.0e3, // 26.0 [kPa]
             "functionID": 0,
             "ExternalSaturation": 1.0,
             "SaturationFunctionID": 0
         }
     ],
     "Numerics": {
-        "AnalysisType": 1, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 1, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 0.0001,
         "NSteps": 4000,
@@ -84,12 +84,12 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 1, //constant saturation at t=0
-            "value": 1.0 //water saturation at t=0.
+            "functionType": 1, // 1: constant saturation
+            "value": 1.0 // water saturation at t = 0
         },
         "p0": {
-            "functionType": 0, //constant pressure at t=0
-            "value": 0.0 //This variable plays different roles according to the functionType
+            "functionType": 0, // 0: none
+            "value": 0.0 // not used
         }
     },
     "FilterCakeProperties": [

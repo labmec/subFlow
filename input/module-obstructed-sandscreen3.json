@@ -6,19 +6,19 @@
         {
             "name": "dom0", // 0 < y < 0.1
             "matid": 1,
-            "K": 1.97e-12, //[m^2] ~ 20000 mD
+            "K": 1.97e-12, // [m^2] ~ 20000 mD
             "phi": 0.3
         },
         {
             "name": "dom1", // 0.1 < y < 0.62
             "matid": 7,
-            "K": 1.97e-12, //[m^2] ~ 2000 mD
+            "K": 1.97e-12, // [m^2] ~ 2000 mD
             "phi": 0.3
         },
         {
             "name": "dom2", // 0.62 < y < 0.8
             "matid": 8,
-            "K": 1.97e-11, //[m^2] ~ 20000 mD
+            "K": 1.97e-11, // [m^2] ~ 20000 mD
             "phi": 0.3
         }
     ],
@@ -70,7 +70,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 0, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 0, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 0.05,
         "NSteps": 30000,
@@ -109,19 +109,19 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 7, //inverted piece-wise saturation at t=0: sw = 1 for y < value, sw = 0 above
-            "value": 0.62 //height [m] of the water/gas interface
+            "functionType": 7, // 7: inverted piece-wise saturation, sw = 1 for y < value, sw = 0 above
+            "value": 0.62 // height [m] of the interface
         },
         "p0": {
-            "functionType": 1, //constant pressure at t=0
-            "value": 0.0
+            "functionType": 1, // 1: constant pressure
+            "value": 0.0 // pressure [Pa] at t = 0
         }
     },
     "PostProcess": {
         "PostProcessFrequency": 10,
         "NThreads": 8,
         "VTKResolution": 0,
-        "SaveSolutionFrequency": 250, //every 30 minutes of simulation time
+        "SaveSolutionFrequency": 250, // every 30 minutes of simulation time
         "PrintDebugFiles": true // mesh and AlgebraicTransport.txt debug dumps
     }
 }

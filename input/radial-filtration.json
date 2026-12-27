@@ -6,7 +6,7 @@
         {
             "name": "dom",
             "matid": 1,
-            "K": 4.93e-13, //[m^2] ~ 500 mD
+            "K": 4.93e-13, // [m^2] ~ 500 mD
             "phi": 0.3
         }
     ],
@@ -49,7 +49,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 1, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 1, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 1.0,
         "NSteps": 1,
@@ -84,12 +84,12 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 1, //constant saturation at t=0
-            "value": 1.0 //water saturation at t=0.
+            "functionType": 1, // 1: constant saturation
+            "value": 1.0 // water saturation at t = 0
         },
         "p0": {
-            "functionType": 0, //constant pressure at t=0
-            "value": 0.0 //This variable plays different roles according to the functionType
+            "functionType": 0, // 0: none
+            "value": 0.0 // not used
         }
     },
     "PostProcess": {

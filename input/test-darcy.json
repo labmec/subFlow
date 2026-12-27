@@ -67,7 +67,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 0, //0: Darcy, 1: Transport, 2: Coupled
+        "AnalysisType": 0, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 1.0,
         "NSteps": 1,
@@ -102,12 +102,12 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 0,
-            "value": 0.0 //This variable plays different roles according to the functionType
+            "functionType": 0, // 0: none
+            "value": 0.0 // not used
         },
         "p0": {
-            "functionType": 1, //constant pressure at t=0
-            "value": 0.0
+            "functionType": 1, // 1: constant pressure
+            "value": 0.0 // pressure [Pa] at t = 0
         }
     },
     "PostProcess": {

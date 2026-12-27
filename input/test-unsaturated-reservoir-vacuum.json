@@ -34,7 +34,7 @@
             "matid": 4,
             "type": 0, // imposed pressure
             "value": 100.0e3,
-            "functionID": 2,
+            "functionID": 2, // inferior saturated pressure (see TSFFunctionsGenerator.h)
             "ExternalSaturation": 0.0,
             "SaturationFunctionID": 0
         },
@@ -49,7 +49,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 0, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 0, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 0.01,
         "NSteps": 400,
@@ -84,12 +84,12 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 0, //constant saturation at t=0
-            "value": 0.0 //This variable plays different roles according to the functionType
+            "functionType": 0, // 0: none
+            "value": 0.0 // not used
         },
         "p0": {
-            "functionType": 1, //constant pressure at t=0
-            "value": 100.0e3 //This variable plays different roles according to the functionType
+            "functionType": 1, // 1: constant pressure
+            "value": 100.0e3 // pressure [Pa] at t = 0
         }
     },
     "PostProcess": {

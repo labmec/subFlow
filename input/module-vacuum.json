@@ -6,7 +6,7 @@
         {
             "name": "dom",
             "matid": 1,
-            "K": 1.97e-12, //[m^2] ~ 2000 mD
+            "K": 1.97e-12, // [m^2] ~ 2000 mD
             "phi": 0.3
         }
     ],
@@ -34,7 +34,7 @@
             "matid": 4,
             "type": 0, // imposed pressure
             "value": 0.0,
-            "functionID": 2,
+            "functionID": 2, // inferior saturated pressure (see TSFFunctionsGenerator.h)
             "ExternalSaturation": 0.0,
             "SaturationFunctionID": 0
         },
@@ -49,7 +49,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 0, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 0, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 0.01,
         "NSteps": 20000,
@@ -94,7 +94,7 @@
         "PostProcessFrequency": 1,
         "NThreads": 8,
         "VTKResolution": 0,
-        "SaveSolutionFrequency": 250, //every 30 minutes of simulation time
+        "SaveSolutionFrequency": 250, // every 30 minutes of simulation time
         "PrintDebugFiles": true // mesh and AlgebraicTransport.txt debug dumps
     }
 }
