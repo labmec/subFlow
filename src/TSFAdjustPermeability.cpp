@@ -132,6 +132,7 @@ void PrintFunction(std::ostream &out, const TVarK &varK) {
   for (int i = 0; i < varK.NPoints(); i++)
     out << "    y = " << varK.fY[i] << ": K = " << std::exp(varK.fLogK[i]) << std::endl;
   out << "    (ln K interpolated linearly)" << std::endl;
+  if (varK.fHasTopRow) out << "    top row of elements (y > " << varK.fTopRowY << "): K = " << std::exp(varK.fTopRowLogK) << std::endl;
 }
 
 /// Dye fraction 1 - S of each cell
@@ -156,21 +157,47 @@ TSFAdjustPermeability::TSFAdjustPermeability(const std::string &inputFile, TSFPr
   ReadSettings(inputFile);
 }
 
+TVarK TSFAdjustPermeability::MakeFunction(const std::vector<REAL> &theta) const {
+  const int n = fSettings.fNPoints;
+  TVarK varK;
+  varK.fIsVariable = true;
+  varK.SetEquallySpaced(fSettings.fYMin, fSettings.fYMax, std::vector<REAL>(theta.begin(), theta.begin() + n));
+  if (fSettings.fTopRowSpecial) {
+    varK.fHasTopRow = true;
+    varK.fTopRowY = fSettings.fTopRowY;
+    varK.fTopRowLogK = theta[n];
+  }
+  return varK;
+}
+
 std::string TSFAdjustPermeability::PointName(int j) const {
   std::ostringstream str;
+  if (j == fSettings.fNPoints) {
+    str << "top row (y>" << fSettings.fTopRowY << ")";
+    return str.str();
+  }
   str << "point " << j << " (y=" << fSettings.fPointY[j] << ")";
   return str.str();
 }
 
 void TSFAdjustPermeability::PrintPoints(const std::vector<REAL> &theta) const {
   const std::vector<REAL> K = ToK(theta);
-  for (int j = 0; j < fSettings.fNPoints; j++) std::cout << "    " << PointName(j) << ": K = " << K[j] << std::endl;
+  for (int j = 0; j < NUnknowns(); j++) std::cout << "    " << PointName(j) << ": K = " << K[j] << std::endl;
 }
 
 void TSFAdjustPermeability::ReadSettings(const std::string &filename) {
   std::ifstream file(std::string(INPUTDIR) + "/" + filename);
   json input = json::parse(file, nullptr, true, true);
   json adj = input.contains("PermeabilityAdjustment") ? input["PermeabilityAdjustment"] : json::object();
+
+  // bottom of the top row of elements, for the adjusted and the reference function
+  REAL topRowY = 0.0;
+  {
+    TPZGeoMesh *gmesh = ReadMeshFromGmsh(fSimData);
+    topRowY = TSFApproxCreator::TopRowBottom(gmesh, fSimData.fTGeometry.fDimension);
+    delete gmesh;
+  }
+  fRefFunction.fTopRowY = topRowY;
 
   const TVarK &ref = fRefFunction;
   if (!ref.fIsVariable && !(adj.contains("NPoints") && adj.contains("YRange"))) {
@@ -219,6 +246,14 @@ void TSFAdjustPermeability::ReadSettings(const std::string &filename) {
     fSettings.fInitialK[j] = k;
   }
 
+  if (adj.contains("TopRowSpecial")) fSettings.fTopRowSpecial = adj["TopRowSpecial"];
+  if (fSettings.fTopRowSpecial) {
+    const REAL k = adj.contains("TopRowInitialK") ? adj["TopRowInitialK"].get<REAL>() : fSettings.fInitialK.back();
+    if (!(k > 0.0)) DebugStop();
+    fSettings.fInitialK.push_back(k);
+    fSettings.fTopRowY = topRowY;
+  }
+
   if (adj.contains("MaxIterations")) fSettings.fMaxIterations = adj["MaxIterations"];
   if (adj.contains("GradientTolerance")) fSettings.fGradientTolerance = adj["GradientTolerance"];
   if (adj.contains("ErrorTolerance")) fSettings.fErrorTolerance = adj["ErrorTolerance"];
@@ -230,7 +265,7 @@ void TSFAdjustPermeability::ReadSettings(const std::string &filename) {
   if (adj.contains("StagnationIterations")) fSettings.fStagnationIterations = adj["StagnationIterations"];
 
   // "FixedPoints": [0, "top"] fixes these interpolation points
-  fSettings.fFixed.assign(n, false);
+  fSettings.fFixed.assign(NUnknowns(), false);
   if (adj.contains("FixedPoints")) {
     for (auto &entry : adj["FixedPoints"]) {
       int point = -1;
@@ -292,7 +327,7 @@ TForwardResult TSFAdjustPermeability::RunForward(const std::string &label) {
 }
 
 TForwardResult TSFAdjustPermeability::Evaluate(const std::vector<REAL> &theta, const std::string &label) {
-  fSimData.fTReservoirProperties.SetVariablePermeability(fSettings.fYMin, fSettings.fYMax, theta);
+  fSimData.fTReservoirProperties.fVariablePermeability = MakeFunction(theta);
   return RunForward(label);
 }
 
@@ -308,19 +343,20 @@ int TSFAdjustPermeability::Run() {
     std::cerr << "AdjustPermeability: no \"VariablePermeability\" in the \"ReservoirProperties\" of " << fPrefix << ".json" << std::endl;
     return 1;
   }
-  const int npoints = fSettings.fNPoints;
+  const int nunk = NUnknowns();
   std::cout << std::setprecision(8);
-  std::cout << "Adjusting ln K at " << npoints << " interpolation points" << std::endl;
+  std::cout << "Adjusting ln K at " << fSettings.fNPoints << " interpolation points"
+            << (fSettings.fTopRowSpecial ? " and in the top row of elements" : "") << std::endl;
 
   // points that are adjusted (the others stay at their initial value)
   std::vector<int> active;
-  for (int j = 0; j < npoints; j++)
+  for (int j = 0; j < nunk; j++)
     if (!fSettings.fFixed[j]) active.push_back(j);
   if (active.empty()) {
     std::cerr << "AdjustPermeability: all points are fixed, nothing to adjust" << std::endl;
     return 1;
   }
-  for (int j = 0; j < npoints; j++)
+  for (int j = 0; j < nunk; j++)
     if (fSettings.fFixed[j]) std::cout << "Kept fixed: " << PointName(j) << " K = " << fSettings.fInitialK[j] << std::endl;
 
   // ---- Step 1: reference run with the permeability given in the input file, unless there is a target dye
@@ -333,8 +369,8 @@ int TSFAdjustPermeability::Run() {
   }
 
   // ---- Step 2: restart from the uniform initial saturation with the initial guess
-  fTheta.resize(npoints);
-  for (int j = 0; j < npoints; j++) fTheta[j] = std::log(fSettings.fInitialK[j]);
+  fTheta.resize(nunk);
+  for (int j = 0; j < nunk; j++) fTheta[j] = std::log(fSettings.fInitialK[j]);
   fTheta0 = fTheta;
   std::cout << "Step 2: simulation with the initial guess" << std::endl;
   PrintPoints(fTheta);
@@ -350,14 +386,14 @@ int TSFAdjustPermeability::Run() {
 }
 
 bool TSFAdjustPermeability::Iterate(const std::vector<int> &active) {
-  const int npoints = fSettings.fNPoints;
+  const int nunk = NUnknowns();
   const int nact = static_cast<int>(active.size());
   std::vector<REAL> r = Residual(fCurrent, fReference);
   fError = ErrorNorm(r);
 
   std::ofstream history(fPrefix + "-history.txt");
   history << std::setprecision(10) << "# iteration error gradient_norm";
-  for (int j = 0; j < npoints; j++) history << " \"" << PointName(j) << "\"";
+  for (int j = 0; j < nunk; j++) history << " \"" << PointName(j) << "\"";
   history << std::endl;
   auto WriteHistory = [&](int it, REAL err, REAL gnorm) {
     history << it << " " << err << " " << gnorm;
@@ -434,12 +470,14 @@ bool TSFAdjustPermeability::Iterate(const std::vector<int> &active) {
     bool accepted = false;
     const REAL Eold = fError;
     for (int attempt = 0; attempt < 4 && !accepted; attempt++) {
-      std::vector<REAL> dtheta(npoints, 0.0); // full length, zero for the fixed points
+      std::vector<REAL> dtheta(nunk, 0.0); // full length, zero for the fixed points
       for (int k = 0; k < nact; k++) {
         if (lambda[k] <= fSettings.fEigenCutoff * lmax) continue;
         REAL proj = 0.0;
         for (int a = 0; a < nact; a++) proj += V[a][k] * JTr[a];
-        const REAL coef = -proj / (lambda[k] + mu * lmax);
+        // each direction is limited separately, so that a weakly determined one (such as the top row), whose step is
+        // often very large, does not shorten the step along the others
+        const REAL coef = std::clamp(-proj / (lambda[k] + mu * lmax), -fSettings.fMaxLogStep, fSettings.fMaxLogStep);
         for (int a = 0; a < nact; a++) dtheta[active[a]] += coef * V[a][k];
       }
       REAL maxstep = 0.0;
@@ -450,8 +488,8 @@ bool TSFAdjustPermeability::Iterate(const std::vector<int> &active) {
 
       REAL alpha = 1.0;
       for (int ls = 0; ls < fSettings.fMaxLineSearch; ls++, alpha *= 0.5) {
-        std::vector<REAL> thnew(npoints);
-        for (int a = 0; a < npoints; a++) thnew[a] = fTheta[a] + alpha * dtheta[a];
+        std::vector<REAL> thnew(nunk);
+        for (int a = 0; a < nunk; a++) thnew[a] = fTheta[a] + alpha * dtheta[a];
         TForwardResult trial = Evaluate(thnew, "update, step " + std::to_string(alpha));
         std::vector<REAL> rnew = Residual(trial, fReference);
         const REAL Enew = ErrorNorm(rnew);
@@ -501,20 +539,21 @@ void TSFAdjustPermeability::WriteIterationVTK(int iteration) {
 }
 
 void TSFAdjustPermeability::PostProcess(bool converged) {
-  const int npoints = fSettings.fNPoints;
+  const int nunk = NUnknowns();
   const std::vector<REAL> Kadj = ToK(fTheta);
-  fSimData.fTReservoirProperties.SetVariablePermeability(fSettings.fYMin, fSettings.fYMax, fTheta);
+  fSimData.fTReservoirProperties.fVariablePermeability = MakeFunction(fTheta);
   std::cout << "\n" << (converged ? "Converged" : "Not converged") << ", final error " << fError << std::endl;
   if (HasTarget()) {
     std::cout << "Adjusted K at the interpolation points:" << std::endl;
-    for (int j = 0; j < npoints; j++)
+    for (int j = 0; j < nunk; j++)
       std::cout << "    " << PointName(j) << ": initial " << fSettings.fInitialK[j] << "  adjusted " << Kadj[j]
                 << (fSettings.fFixed[j] ? "  (fixed)" : "") << std::endl;
   } else {
     std::cout << "Reference vs adjusted K at the interpolation points:" << std::endl;
-    for (int j = 0; j < npoints; j++) {
-      TPZManVector<REAL, 3> x = {0.0, fSettings.fPointY[j], 0.0};
-      const REAL Kref = fRefFunction.Evaluate(x);
+    for (int j = 0; j < nunk; j++) {
+      // top row: just above its bottom. The reference may be interpolated there, if it has no top row of its own
+      TPZManVector<REAL, 3> x = {0.0, fSettings.fTopRowY * (1.0 + 1.0e-6), 0.0};
+      const REAL Kref = j < fSettings.fNPoints ? fRefFunction.Interpolate(fSettings.fPointY[j]) : fRefFunction.Evaluate(x);
       std::cout << "    " << PointName(j) << ": reference " << Kref << "  adjusted " << Kadj[j]
                 << "  relative difference " << (Kadj[j] - Kref) / Kref << (fSettings.fFixed[j] ? "  (fixed)" : "")
                 << std::endl;
@@ -525,8 +564,7 @@ void TSFAdjustPermeability::PostProcess(bool converged) {
     // K(y) of the reference (if any), initial and adjusted functions, sampled over the interpolation range
     std::ofstream profile(fPrefix + "-profile.txt");
     profile << std::setprecision(10) << "# y" << (HasTarget() ? "" : " K_reference") << " K_initial K_adjusted" << std::endl;
-    TVarK initial;
-    initial.SetEquallySpaced(fSettings.fYMin, fSettings.fYMax, fTheta0);
+    const TVarK initial = MakeFunction(fTheta0);
     const int nsample = 200;
     const REAL y0 = HasTarget() ? fSettings.fYMin : std::min(fSettings.fYMin, fRefFunction.fY.front());
     const REAL y1 = HasTarget() ? fSettings.fYMax : std::max(fSettings.fYMax, fRefFunction.fY.back());

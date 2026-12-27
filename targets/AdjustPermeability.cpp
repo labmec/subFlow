@@ -4,6 +4,7 @@
 // The algorithm, its .json directives and its output files are described in TSFAdjustPermeability.h.
 //
 // Usage: AdjustPermeability [input.json]   (default AdjustPermeability6.json, the 6-point case; read from INPUTDIR)
+// AdjustPermeability6TopRow.json: the same case with an independent permeability in the topmost row of elements
 
 #include "TSFAdjustPermeability.h"
 #include "TSFProblemData.h"

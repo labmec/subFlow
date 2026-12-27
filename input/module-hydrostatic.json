@@ -6,7 +6,7 @@
         {
             "name": "dom",
             "matid": 1,
-            "K": 1.97e-12, //[m^2] ~ 2000 mD
+            "K": 1.97e-12, // [m^2] ~ 2000 mD
             "phi": 0.3
         }
     ],
@@ -43,7 +43,7 @@
             "matid": 5,
             "type": 2, // imposed flowrate
             "value": -1.0e-4,
-            "functionID": 1,
+            "functionID": 1, // hydrostatic pressure: p = value + rho * g . (x - xref)
             "ExternalSaturation": 0.0,
             "SaturationFunctionID": 0
         },
@@ -58,7 +58,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 2, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 2, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 1.0e-1,
         "NSteps": 5500,
@@ -80,8 +80,8 @@
         "WaterDensity": 1000.0,
         "WaterViscosity": 1.0e-3,
         "WaterCompressibility": 0.0,
-        "GasDensity": 1000.0, //1.25,
-        "GasViscosity": 1.0e-3, //1.8e-5,
+        "GasDensity": 1000.0, // same as water; air: 1.25
+        "GasViscosity": 1.0e-3, // same as water; air: 1.8e-5
         "GasCompressibility": 0.0,
         "DensityModel": 0, // 0: Linear, 1: Exponential
         "ReferencePressure": 0.0
@@ -93,12 +93,12 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 1, //constant saturation at t=0
-            "value": 1.0 //fully water saturated
+            "functionType": 1, // 1: constant saturation
+            "value": 1.0 // water saturation at t = 0
         },
         "p0": {
-            "functionType": 1, //constant pressure at t=0
-            "value": 0.0
+            "functionType": 1, // 1: constant pressure
+            "value": 0.0 // pressure [Pa] at t = 0
         },
         "VariablePermeability": { // ln K interpolated linearly between NPoints points equally spaced in YRange
             "NPoints": 2,

@@ -6,7 +6,7 @@
         {
             "name": "dom",
             "matid": 1,
-            "K": 1.97e-12, //[m^2] ~ 2000 mD
+            "K": 1.97e-12, // [m^2] ~ 2000 mD
             "phi": 0.3
         }
     ],
@@ -49,7 +49,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 0, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 0, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 0.02,
         "NSteps": 20000,
@@ -84,19 +84,19 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 1, //constant saturation at t=0
-            "value": 0.8 //water saturation at t=0.
+            "functionType": 1, // 1: constant saturation
+            "value": 0.8 // water saturation at t = 0
         },
         "p0": {
-            "functionType": 1,
-            "value": 0.0
+            "functionType": 1, // 1: constant pressure
+            "value": 0.0 // pressure [Pa] at t = 0
         }
     },
     "PostProcess": {
         "PostProcessFrequency": 10,
         "NThreads": 8,
         "VTKResolution": 0,
-        "SaveSolutionFrequency": 250, //every 30 minutes of simulation time
+        "SaveSolutionFrequency": 250, // every 30 minutes of simulation time
         "PrintDebugFiles": true // mesh and AlgebraicTransport.txt debug dumps
     }
 }

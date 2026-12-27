@@ -6,7 +6,7 @@
         {
             "name": "dom",
             "matid": 1,
-            "K": 1.97e-12, //[m^2] ~ 2000 mD
+            "K": 1.97e-12, // [m^2] ~ 2000 mD
             "phi": 0.3
         }
     ],
@@ -43,7 +43,7 @@
             "matid": 5,
             "type": 2, // imposed flowrate
             "value": -1.0e-4,
-            "functionID": 1,
+            "functionID": 1, // hydrostatic pressure: p = value + rho * g . (x - xref)
             "ExternalSaturation": 0.0,
             "SaturationFunctionID": 0
         },
@@ -58,7 +58,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 2, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 2, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 1.0e-1,
         "NSteps": 150,
@@ -80,25 +80,25 @@
         "WaterDensity": 1000.0,
         "WaterViscosity": 1.0e-3,
         "WaterCompressibility": 0.0,
-        "GasDensity": 1000.0, //1.25,
-        "GasViscosity": 1.0e-3, //1.8e-5,
+        "GasDensity": 1000.0, // same as water; air: 1.25
+        "GasViscosity": 1.0e-3, // same as water; air: 1.8e-5
         "GasCompressibility": 0.0,
         "DensityModel": 0, // 0: Linear, 1: Exponential
         "ReferencePressure": 0.0
     },
     "PetroPhysics": {
-        "KrModel": 0, // 0: Linear (the dye is a tracer), 1: Quadratic
+        "KrModel": 0, // 0: Linear, 1: Quadratic
         "Swr": 0.0, // Residual water saturation
         "Sgr": 0.0 // Residual oil saturation
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 1, //constant saturation at t=0
-            "value": 1.0 //fully water saturated
+            "functionType": 1, // 1: constant saturation
+            "value": 1.0 // water saturation at t = 0
         },
         "p0": {
-            "functionType": 1, //constant pressure at t=0
-            "value": 0.0
+            "functionType": 1, // 1: constant pressure
+            "value": 0.0 // pressure [Pa] at t = 0
         },
         "VariablePermeability": { // ln K interpolated linearly between NPoints points equally spaced in YRange
             "NPoints": 2,
@@ -107,15 +107,16 @@
         }
     },
     "PermeabilityAdjustment": {
-        // The reference saturation is computed with the "VariablePermeability" of "ReservoirProperties"; the adjusted
-        // permeability interpolates ln K between NPoints points equally spaced in YRange.
-        "NPoints": 2,
-        "YRange": [0.0, 1.0], // default: the range of the reference function
-        "InitialK": [1.97e-12, 1.97e-12], // one value per point, or a single value (default: the domain's "K")
-        "FixedPoints": ["bottom"], // indices from 0, or "bottom"/"top": kept at InitialK
+        // The target is the saturation computed with "VariablePermeability". The flow rate is imposed, so the target only
+        // determines K up to a factor: one point has to be fixed
+        "NPoints": 2, // interpolation points of ln K, equally spaced in YRange
+        "YRange": [0.0, 1.0],
+        "TopRowSpecial": false, // true: the topmost row of elements has its own K, one more unknown
+        "InitialK": [1.97e-12, 1.97e-12], // initial guess: one value per point, or a single value
+        "FixedPoints": ["bottom"], // kept at InitialK: indices from 0, or "bottom"/"top"
         "MaxIterations": 20,
         "GradientTolerance": 1.0e-8, // on ||dE/d ln K||
-        "ErrorTolerance": 1.0e-14, // E = sum V_i (S_i - Sref_i)^2 / sum V_i
+        "ErrorTolerance": 1.0e-14, // E = sum V_i (S_i - Starget_i)^2 / sum V_i
         "FDPerturbation": 1.0e-2, // forward-difference step in ln K
         "MaxLogStep": 1.0, // max change of ln K per update
         "MaxLineSearch": 6,

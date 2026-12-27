@@ -49,7 +49,7 @@
         }
     ],
     "Numerics": {
-        "AnalysisType": 0, //0: Coupled, 1: Darcy, 2: Transport
+        "AnalysisType": 0, // 0: Coupled, 1: Darcy, 2: Transport
         "FluxOrder": 1,
         "DeltaT": 0.01,
         "NSteps": 10000,
@@ -84,12 +84,12 @@
     },
     "ReservoirProperties": {
         "s0": {
-            "functionType": 6, //Three layers saturation at t=0 (1.0, 0.0, 1.0 from bottom to top)
-            "value": 1.0 //height of the reservoir
+            "functionType": 6, // 6: three layers (1.0, 0.0, 1.0 from bottom to top), value = height of the reservoir
+            "value": 1.0 // height [m] of the reservoir
         },
         "p0": {
-            "functionType": 1, //constant pressure at t=0
-            "value": 100.0e3 //This variable plays different roles according to the functionType
+            "functionType": 1, // 1: constant pressure
+            "value": 100.0e3 // pressure [Pa] at t = 0
         }
     },
     "PostProcess": {

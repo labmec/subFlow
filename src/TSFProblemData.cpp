@@ -416,6 +416,7 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
     //  "VariablePermeability": { "NPoints": n, "YRange": [ymin, ymax], "K": [K_1, ..., K_n] }
     //  n points equally spaced in [ymin, ymax] (or explicit "Y": [y_1, ..., y_n]); ln K is interpolated linearly.
     //  Instead of "K" the values may be given as "Log10K"; "K" may also be a single value (uniform).
+    //  Optional "TopRowK": independent permeability of the topmost row of elements (instead of the interpolated one).
     if (reservoir.contains("VariablePermeability")) {
       auto &interp = reservoir["VariablePermeability"];
       if (interp.contains("KBottom") || interp.contains("KTop")) {
@@ -453,6 +454,12 @@ void TSFProblemData::ReadJSONFile(std::string filename) {
       } else {
         if (!interp.contains("YRange") || interp["YRange"].size() != 2) DebugStop();
         fTReservoirProperties.SetVariablePermeability(interp["YRange"][0].get<REAL>(), interp["YRange"][1].get<REAL>(), logK);
+      }
+      if (interp.contains("TopRowK")) {
+        const REAL topRowK = interp["TopRowK"];
+        if (!(topRowK > 0.0)) DebugStop();
+        fTReservoirProperties.fVariablePermeability.fHasTopRow = true;
+        fTReservoirProperties.fVariablePermeability.fTopRowLogK = std::log(topRowK);
       }
     }
     if (reservoir.find("s0") != reservoir.end()) {

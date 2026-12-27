@@ -11,6 +11,7 @@
 #include "json.hpp"
 #include "pzmanvector.h"
 #include "pzstack.h"
+#include <limits>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -275,6 +276,12 @@ public:
       std::vector<REAL> fY;    // interpolation abscissas (y coordinate), strictly increasing
       std::vector<REAL> fLogK; // natural logarithm of the permeability at fY
 
+      // optional independent permeability of the topmost row of elements, replacing the interpolated one there.
+      // fTopRowY (bottom of that row) depends on the mesh and is set by TSFApproxCreator::AddDarcyMaterials
+      bool fHasTopRow = false;
+      REAL fTopRowLogK = 0.0;
+      REAL fTopRowY = std::numeric_limits<REAL>::max();
+
       int NPoints() const { return static_cast<int>(fY.size()); }
 
       /// n points equally spaced in [ymin, ymax] with the given ln K values (n = logK.size())
@@ -286,10 +293,15 @@ public:
         fLogK = logK;
       }
 
+      /// Permeability at point x
       REAL Evaluate(const TPZVec<REAL> &x) const {
+        return fHasTopRow && x[1] > fTopRowY ? std::exp(fTopRowLogK) : Interpolate(x[1]);
+      }
+
+      /// Permeability interpolated at height y, regardless of the top row
+      REAL Interpolate(REAL y) const {
         const int n = NPoints();
         if (n == 0 || static_cast<int>(fLogK.size()) != n) DebugStop();
-        const REAL y = x[1];
         if (n == 1 || y <= fY.front()) return std::exp(fLogK.front());
         if (y >= fY.back()) return std::exp(fLogK.back());
         // first point strictly above y: y lies in [fY[i-1], fY[i])

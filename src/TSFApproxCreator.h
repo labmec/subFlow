@@ -29,6 +29,10 @@ public:
 
   void AddDarcyMaterials();
 
+  /// Height y of the bottom of the topmost row of elements of dimension dim: the lowest node of the elements that touch
+  /// the top of the mesh. Meaningful for meshes whose elements are aligned in horizontal rows.
+  static REAL TopRowBottom(TPZGeoMesh *gmesh, int dim);
+
   /// Driver function. Will create the Darcy atomic meshes (HDiv, L2, and rigid bodies) and an associate multiphysics mesh.
   /// Also, it creates the auxiliary transport mesh to post-process the results.
   TPZMultiphysicsCompMesh *CreateApproximationSpace() override;

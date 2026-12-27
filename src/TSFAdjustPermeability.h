@@ -13,6 +13,11 @@
  * points y_1 < ... < y_n (equally spaced in "YRange"); ln K is interpolated linearly between them
  * (TSFProblemData::TReservoirProperties::TVariablePermeability). The unknowns are theta_i = ln K(y_i).
  *
+ * With "TopRowSpecial": true in "PermeabilityAdjustment" the topmost row of elements has its own permeability, which is
+ * one more unknown, theta_{n+1}. Its initial value is "TopRowInitialK", by default the one of the last interpolation
+ * point. The reference permeability can have such a row as well: "TopRowK" in "VariablePermeability".
+ * One thin row has little influence on the saturation, so "EigenCutoff" has to be small (1e-10) to adjust it.
+ *
  *  1. Run the configuration of the .json input with the permeability given in
  *     "ReservoirProperties": {"VariablePermeability": ...} and keep the final saturation as reference.
  *  2. Starting again from the uniform initial saturation, run the simulation with the initial guess
@@ -55,8 +60,10 @@ public:
     int fNPoints = 2;                 // interpolation points of the adjusted ln K(y)
     REAL fYMin = 0.0, fYMax = 1.0;    // their range; default: range of the reference function
     std::vector<REAL> fPointY;        // y of each interpolation point, equally spaced in [fYMin, fYMax]
-    std::vector<REAL> fInitialK;      // initial guess, one value per point
-    std::vector<bool> fFixed;         // points kept at their initial value
+    bool fTopRowSpecial = false;      // independent permeability of the topmost row of elements
+    REAL fTopRowY = 0.0;              // bottom of that row
+    std::vector<REAL> fInitialK;      // initial guess, one value per unknown (the top row comes last)
+    std::vector<bool> fFixed;         // unknowns kept at their initial value
     int fMaxIterations = 20;
     REAL fGradientTolerance = 1.0e-8; // on ||dE/dtheta||, theta = ln K
     REAL fErrorTolerance = 1.0e-14;   // stop as well when E itself is this small
@@ -92,16 +99,22 @@ private:
   /// Read the "PermeabilityAdjustment" block of the input file
   void ReadSettings(const std::string &filename);
 
-  /// Label of interpolation point j, e.g. "point 3 (y=0.48)", for the console and history output
+  /// Number of unknowns: the interpolation points and, with TopRowSpecial, the permeability of the top row
+  int NUnknowns() const { return fSettings.fNPoints + (fSettings.fTopRowSpecial ? 1 : 0); }
+
+  /// The permeability function with ln K = theta
+  TVarK MakeFunction(const std::vector<REAL> &theta) const;
+
+  /// Label of unknown j, e.g. "point 3 (y=0.48)" or "top row (y>0.79)", for the console and history output
   std::string PointName(int j) const;
 
-  /// Print K = exp(theta) at the interpolation points
+  /// Print K = exp(theta) of each unknown
   void PrintPoints(const std::vector<REAL> &theta) const;
 
   /// Run the full simulation from the uniform initial saturation with the permeability currently stored in fSimData
   TForwardResult RunForward(const std::string &label);
 
-  /// Run the full simulation with ln K = theta at the interpolation points
+  /// Run the full simulation with the permeability MakeFunction(theta)
   TForwardResult Evaluate(const std::vector<REAL> &theta, const std::string &label);
 
   /// The target dye as a saturation field, in the cell ordering of the given run
@@ -122,7 +135,7 @@ private:
   std::string fPrefix; // of the output files
   std::vector<REAL> fTargetDye;
 
-  std::vector<REAL> fTheta, fTheta0; // ln K at the interpolation points: current and initial guess
+  std::vector<REAL> fTheta, fTheta0; // unknowns ln K: current and initial guess
   TForwardResult fReference, fInitialGuess, fCurrent;
   REAL fError = 0.0; // error norm of fCurrent
 };
